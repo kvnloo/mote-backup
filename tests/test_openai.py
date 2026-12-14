@@ -75,6 +75,11 @@ class OpenAIProvider(unittest.TestCase):
                                      {"type": "tool_use", "id": "call_a", "name": "read", "input": {"path": "a.txt"}},
                                      {"type": "tool_use", "id": "call_b", "name": "read", "input": {"path": "b.txt"}}])
 
+    def test_a_server_that_repeats_the_name_in_every_piece_gets_it_once(self):
+        r, _ = self.request(stream(tool_call(0, "call_a", "bash", ""), tool_call(0, "call_a", "bash", '{"cmd":'),
+                                   tool_call(0, "call_a", "bash", ' "date"}'), finish="tool_calls"))
+        self.assertEqual(r.content, [{"type": "tool_use", "id": "call_a", "name": "bash", "input": {"cmd": "date"}}])
+
     def test_a_server_that_ends_a_tool_call_with_stop_still_gets_it_run(self):
         self.assertEqual(self.request(stream(tool_call(0, "c", "read", "{}"), finish="stop"))[0].stop, "tool_use")
 

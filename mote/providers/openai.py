@@ -122,7 +122,7 @@ def accumulate(lines, on_text):
                 call = calls.setdefault(c.get("index", 0), {"id": "", "name": "", "arguments": ""})
                 f = c.get("function") or {}
                 call["id"] = c.get("id") or call["id"]
-                call["name"] += f.get("name") or ""
+                call["name"] = call["name"] or f.get("name") or ""  # some servers repeat the whole name in every piece
                 call["arguments"] += f.get("arguments") or ""
             finish = choice.get("finish_reason") or finish
     content, stop = [{"type": "text", "text": text}] if text else [], STOP.get(finish, "end")
