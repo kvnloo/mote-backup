@@ -133,7 +133,7 @@ class Events(unittest.TestCase):
     def test_two_callers_never_start_one_event_twice(self):
         self.event("once", "when: every 1m\nrun: echo x")
         now = at("2026-11-24 10:01")
-        self.assertEqual([name for name, _, _ in calendar.due(now)], ["once"])
+        self.assertEqual(calendar.claim(now)[0], "once")
         self.assertIsNone(calendar.claim(now))
 
     def test_wait_leaves_a_busy_event_due_and_runs_the_others(self):

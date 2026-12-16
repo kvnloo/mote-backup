@@ -16,6 +16,7 @@ import os
 import re
 import time
 import urllib.request
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 
 from . import home, secrets, state, tools
@@ -100,25 +101,29 @@ def events(now):
 
 
 def claim(now):
-    """Mark one due event as started. The caller holds its file until the run ends."""
+    """The first event that is due, marked as started. The lock means two callers never start one event twice."""
     RAN.mkdir(parents=True, exist_ok=True)
     with (RAN / ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for at, name, keys, prompt, _ in events(now):
             if at and at <= now:
-                running = (RAN / name).open("a")
+                running = nullcontext()
                 if keys.get("overlap") == "wait":
+                    running = (RAN / name).open("a")
                     try:
                         fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
                         running.close()
                         continue  # leave it due and take another event
+                else:
+                    (RAN / name).touch()
                 os.utime(RAN / name, (now.timestamp(), now.timestamp()))
                 return name, keys, prompt, running
     return None
 
 
 def due(now):
+    """Hold an optional per-event lock through the run and its delivery."""
     while event := claim(now or datetime.now()):
         name, keys, prompt, running = event
         with running:
