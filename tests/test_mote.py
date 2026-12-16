@@ -45,6 +45,16 @@ class Tools(unittest.TestCase):
         self.assertEqual(out, "sub\n[exit 1]")
         self.assertTrue(err)
 
+    def test_the_shell_command_line_does_not_contain_the_temporary_path(self):
+        c = ctx()
+        with tempfile.TemporaryDirectory(prefix="a path with spaces ") as folder, \
+                unittest.mock.patch.object(home, "tmp", return_value=Path(folder)):
+            out, err = tools.run("bash", {"cmd": 'echo "$BASH_EXECUTION_STRING"; test -z "$MOTE_CWD" && mkdir sub && cd sub'}, c)
+        self.assertFalse(err)
+        self.assertIn("pwd -P", out)
+        self.assertNotIn(folder, out)
+        self.assertEqual(Path(c.cwd).name, "sub")
+
     def test_a_tool_gives_long_output_whole_and_the_cut_is_of_what_the_model_sees(self):
         c = ctx(output_cap=1000)
         out, _ = tools.run("bash", {"cmd": "seq 1 5000"}, c)

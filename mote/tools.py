@@ -5,7 +5,6 @@ import contextlib
 import fcntl
 import itertools
 import os
-import shlex
 import signal
 import subprocess
 import threading
@@ -103,13 +102,15 @@ def bash(ctx, cmd, timeout=None):
     marker = home.tmp() / f"cwd-{os.getpid()}-{next(_markers)}"  # one per command: one in the background still writes its own
     # The command travels in a variable and is eval'd, so nothing in it (an unclosed heredoc, say)
     # can swallow the lines that record where the shell ended up.
-    runner = f'__c=$MOTE_CMD; unset MOTE_CMD; eval "$__c"\n__s=$?; pwd -P > {shlex.quote(str(marker))} 2>/dev/null; exit $__s'
+    # Keep the temporary path out of the process list too. A search for a user id in that path matched every shell.
+    runner = ('__c=$MOTE_CMD; readonly __mote_cwd=$MOTE_CWD; unset MOTE_CMD MOTE_CWD; eval "$__c"\n'
+              '__s=$?; pwd -P > "$__mote_cwd" 2>/dev/null; exit $__s')
     env = {**ctx.vault.env(cmd), **({"MOTE_SESSIONS": str(home.sessions())} if os.environ.get("MOTE_SESSIONS") else {})}  # a child may start elsewhere
     with _starting:
         if _interrupted.is_set():
             return "Interrupted by the user.", True
         proc = subprocess.Popen(["/bin/bash", "-c", runner], cwd=ctx.cwd, stdin=subprocess.DEVNULL,
-                                env={**env, "MOTE_CMD": cmd, "MOTE_SESSION": ctx.session},
+                                env={**env, "MOTE_CMD": cmd, "MOTE_CWD": str(marker), "MOTE_SESSION": ctx.session},
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace", start_new_session=True)
         _procs.add(proc)
