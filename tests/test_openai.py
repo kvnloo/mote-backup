@@ -83,6 +83,19 @@ class OpenAIProvider(unittest.TestCase):
     def test_a_server_that_ends_a_tool_call_with_stop_still_gets_it_run(self):
         self.assertEqual(self.request(stream(tool_call(0, "c", "read", "{}"), finish="stop"))[0].stop, "tool_use")
 
+    def test_a_complete_looking_tool_call_needs_the_end_of_the_reply(self):
+        raw = stream(tool_call(0, "c", "read", '{"path":"a"}'), finish="tool_calls")
+        first = raw.split("\n\n")[0] + "\n\n"
+        with self.assertRaises(providers.Unreachable):
+            self.request(first, first, first)
+        for complete in (raw.split("data: [DONE]")[0], first + "data: [DONE]\n\n"):
+            self.assertEqual(self.request(complete)[0].stop, "tool_use")
+
+    def test_text_alone_is_not_a_finished_reply(self):
+        first = stream({"content": "a partial answer"}).split("\n\n")[0]
+        with self.assertRaises(providers.Unreachable):
+            self.request(first)
+
     def test_a_call_cut_off_inside_its_arguments_is_not_run(self):
         r, _ = self.request(stream(tool_call(0, "c", "read", '{"path": "a'), finish="length"))
         self.assertEqual((r.stop, r.content[0]["input"]), ("max_tokens", {}))

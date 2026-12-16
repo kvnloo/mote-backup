@@ -104,8 +104,11 @@ def accumulate(lines, on_text):
     text, calls, finish, usage = "", {}, None, {}
     for raw in lines:
         line = raw.decode().strip()
-        if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+        if not line.startswith("data:"):
             continue
+        if line[5:].strip() == "[DONE]":
+            finish = finish or "stop"
+            break
         e = json.loads(line[5:])
         if e.get("error"):
             err = e["error"]
@@ -125,6 +128,8 @@ def accumulate(lines, on_text):
                 call["name"] = call["name"] or f.get("name") or ""  # some servers repeat the whole name in every piece
                 call["arguments"] += f.get("arguments") or ""
             finish = choice.get("finish_reason") or finish
+    if finish is None:  # even a complete tool call can be part of a cut-off reply
+        raise Unreachable("the stream broke off before the reply was complete")
     content, stop = [{"type": "text", "text": text}] if text else [], STOP.get(finish, "end")
     for i in sorted(calls):
         call = calls[i]
