@@ -119,7 +119,11 @@ def manage(cmd, rest):
         print(f"{home.HOME} is now under git: every turn is one commit" if home.track() else f"{home.HOME} is already under git")
     elif cmd == "secret":
         if len(rest) == 2:
-            path = secrets.store(rest[0], rest[1], getpass.getpass(f"{rest[1]}: "))
+            try:
+                path = secrets.store(rest[0], rest[1], getpass.getpass(f"{rest[1]}: "))
+            except ValueError as e:
+                print(e, file=sys.stderr)
+                return 1
             print(f"saved in {path}")
         else:
             for f in sorted(secrets.files()):

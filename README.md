@@ -301,7 +301,11 @@ A secret lives in the folder of the knowledge that uses it. There is no separate
 
 - `mote secret skills/github GH_TOKEN` prompts you and saves it (mode 600). `mote secret`
   lists names by folder.
-- Every secret in a `.env` of the home is an environment variable in the agent's shell commands. The model
+- New homes reserve the top-level `sessions/` folder for session data. Mote skips that folder when
+  it looks for secrets. This avoids a full directory scan after each state update.
+  Existing homes keep scanning it. Before you set `"session_secrets": false` in `config.json`,
+  move any `*.env` files out of that folder and its subfolders. Mote cannot mask values it skips.
+- Every secret in a `.env` that Mote finds is an environment variable in the agent's shell commands. The model
   writes `$GH_TOKEN`; it never sees the value. Values are masked in every tool result
   before the model or the transcript gets it, and `.env` files are ignored by git.
 - For a server in `mcp.json`, put the credential in `connectors/<name>.env` and write

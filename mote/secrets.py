@@ -4,7 +4,7 @@
     ~/.mote/skills/github/.env        beside the skill that uses them; a deeper folder wins over one above it
     ~/.mote/connectors/github.env     given to the server `github` when it starts, and to nothing else
 
-Each `.env` in the home becomes environment variables for shell commands. The model works with names
+Each `.env` outside session storage becomes environment variables for shell commands. The model works with names
 ($GITHUB_TOKEN); values are masked in everything it reads and never reach the transcript.
 """
 import os
@@ -44,13 +44,20 @@ def parse(path):
 _listed = {}  # folder: (its mtime, its folders, its .env files)
 
 
+def _session_data(path):
+    # Old homes can have secrets here. Only skip the folder when the home reserves it for session data.
+    return path.is_relative_to(HOME / "sessions") and config().get("session_secrets") is False
+
+
 def files():
-    """Every .env of the home, outside .git. A tool call asks up to three times, so a folder is listed again only when
+    """Every .env outside .git and session storage. A tool call asks up to three times, so a folder is listed again only when
     its mtime moved, and a scan is a stat of each folder: 5.5 ms became 0.4 ms. A listing is kept once its mtime is 2s
     old, so a file added in the same tick as the listing, on a clock that counts in seconds, is not missed."""
     found, todo = [], [HOME]
     while todo:
         folder = todo.pop()
+        if _session_data(folder):
+            continue
         try:
             mtime = folder.stat().st_mtime_ns
             hit = _listed.get(folder)
@@ -79,6 +86,8 @@ def store(folder, name, value):
     path = path if path.name.endswith(".env") else path / ".env"
     if HOME != path and HOME not in path.parents:
         raise ValueError("secrets live inside the home")
+    if _session_data(path):
+        raise ValueError("choose a folder outside sessions for secrets")
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = [line for line in (path.read_text().splitlines() if path.exists() else [])
             if line.split("=", 1)[0].strip() != name]

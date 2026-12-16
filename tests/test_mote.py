@@ -156,6 +156,24 @@ class SecretsInFolders(unittest.TestCase):
         c = self.ctx()
         self.assertEqual(self.sh(c, "echo $DEEPER $BESIDE"), "$DEEPER $BESIDE")
 
+    def test_session_writes_do_not_trigger_secret_scans(self):
+        from mote import state
+        sessions = home.HOME / "sessions"
+        secrets.store("skills/sessions", "NESTED", "nested-secret-789")
+        with unittest.mock.patch("os.scandir", wraps=os.scandir) as scan:
+            for i in range(2):
+                state.change(sessions / "example.jsonl", {"step": i})
+                self.assertEqual(self.sh(self.ctx(), 'echo "$NESTED"'), "$NESTED")
+        self.assertNotIn(unittest.mock.call(sessions), scan.call_args_list)
+        with self.assertRaises(ValueError):
+            secrets.store("sessions/sub", "TOKEN", "test-token-123")
+
+    def test_existing_homes_keep_session_secrets(self):
+        with unittest.mock.patch.object(secrets, "config", return_value={"models": {}, "key": ""}):
+            path = secrets.store("sessions/sub", "EXISTING", "existing-secret-123")
+            self.addCleanup(path.unlink)
+            self.assertEqual(self.sh(self.ctx(), 'echo "$EXISTING"'), "$EXISTING")
+
     def test_values_never_reach_the_model(self):
         c = self.ctx()
         self.assertEqual(self.sh(c, "echo token=$GH_TOKEN"), "token=$GH_TOKEN")
@@ -472,6 +490,17 @@ class AuditRegressions(unittest.TestCase):
 
 
 class Home(unittest.TestCase):
+    def test_two_first_runs_both_reserve_sessions_for_data(self):
+        def start_another_run():
+            with unittest.mock.patch.object(home, "ask_owner", return_value="Ada"):
+                home.init()
+            return "Ada"
+
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(home, "HOME", Path(folder)):
+            with unittest.mock.patch.object(home, "ask_owner", start_another_run):
+                home.init()
+            self.assertFalse(home.config()["session_secrets"])
+
     def test_commit_and_prompt(self):
         skill = home.HOME / "skills/deploy/SKILL.md"
         skill.parent.mkdir(parents=True, exist_ok=True)

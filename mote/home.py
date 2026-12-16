@@ -68,17 +68,21 @@ def init():
     """Create the home if missing. Safe to call every start."""
     if (HOME / "config.json").exists() or tracked():
         return False
-    for d in ("skills", "users", "calendar", "connectors", "sessions"):
+    for d in ("skills", "users", "calendar", "connectors"):
         (HOME / d).mkdir(parents=True, exist_ok=True)
+    # A pre-existing folder may hold secrets. Create it after config.json so concurrent starts agree.
+    storage = HOME / "sessions"
+    session_secrets = storage.exists()
     defaults = {
         "SOUL.md": SOUL,
         "BODY.md": (Path(__file__).parent / "BODY.md").read_text(),  # empty: what every mote knows about itself is in HARNESS.md
-        "config.json": json.dumps({**DEFAULTS, "owner": ask_owner()}, indent=2) + "\n",
+        "config.json": json.dumps({**DEFAULTS, "owner": ask_owner(), "session_secrets": session_secrets}, indent=2) + "\n",
         "mcp.json": json.dumps({"mcpServers": {}}, indent=2) + "\n",
     }
     for name, text in defaults.items():
         if not (HOME / name).exists():
             (HOME / name).write_text(text)
+    storage.mkdir(exist_ok=True)
     return True
 
 
