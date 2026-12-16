@@ -159,7 +159,7 @@ def run_due(now=None, provider=None, send=post, out=print):
         except (Exception, SystemExit) as e:  # a bad setting in one event must not stop the others
             ok, said, session = False, f"{type(e).__name__}: {e}", ""
         line = {"event": name, "at": datetime.fromtimestamp(started).isoformat(" ", "minutes"), "ok": ok,
-                "secs": round(time.time() - started, 1), "session": session, "said": said[:2000]}
+                "secs": round(time.time() - started, 1), "session": session, "said": said[:2000] if ok else said[-2000:]}
         url = keys.get("to") or home.config()["to"]
         url = url if ok else keys.get("fail") or url
         if url and said:

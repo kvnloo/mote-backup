@@ -114,6 +114,14 @@ class Events(unittest.TestCase):
         self.assertEqual((code, self.sent, len(self.fake.requests)), (0, [], 1))
         self.assertTrue(all("said nothing" in line for line in lines), lines)
 
+    def test_the_log_keeps_the_exit_code_after_long_output(self):
+        self.event("long", "when: every 1m\nrun: printf '%03000d' 0; exit 7\nto: http://team")
+        code, _ = self.run_due("2026-11-24 10:01")
+        line, = self.log()
+        self.assertEqual((code, line["ok"], len(line["said"])), (1, False, 2000))
+        self.assertTrue(line["said"].endswith("[exit 7]"))
+        self.assertEqual(self.sent[0][2], "calendar/long failed: " + "0" * 3000 + "\n[exit 7]")
+
     def test_a_failure_goes_to_its_own_address(self):
         self.event("broken", "when: every 1m\nrun: echo no disk; false\nto: http://team\nfail: http://alerts", "Never asked.")
         code, lines = self.run_due("2026-11-24 10:01")
