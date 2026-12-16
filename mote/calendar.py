@@ -168,6 +168,7 @@ def run_due(now=None, provider=None, send=post, out=print):
                 line["to"] = url
             except Exception as e:
                 line["undelivered"] = f"{url}: {e}"
+        line["ended"] = datetime.now().isoformat(" ", "seconds")
         with LOG.open("a") as f:
             f.write(json.dumps(line) + "\n")
         code |= not ok or "undelivered" in line

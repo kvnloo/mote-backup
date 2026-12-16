@@ -265,7 +265,10 @@ not hold back the next call. Times missed while nothing called the command are o
 An event counts from its last start, or from the last change of its file if that is later.
 
 `mote calendar` shows the past (the last events that ran, with what they said) and the next
-time of each event. The past is in `sessions/calendar.jsonl`, one line for each run.
+time of each event. The past is in `sessions/calendar.jsonl`, one line for each run. A line is
+appended when the run ends, so a slow run can follow one that started later. Use `at` for
+the start minute, `secs` for the time spent running the event and `ended` for the time
+after any delivery attempt. Older lines have no `ended`.
 
 The result goes out as one user message, in the body of an OpenAI chat completions request. So
 the receiver can be anything that reads one, and `mote serve` is one. If `calendar/.env` holds `KEY`

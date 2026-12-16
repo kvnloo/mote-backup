@@ -121,6 +121,23 @@ class Events(unittest.TestCase):
         self.assertEqual(self.sent, [("http://alerts", "broken", "calendar/broken failed: no disk\n[exit 1]")])
         self.assertIn("failed", lines[0])
 
+    def test_the_log_records_when_a_run_ends_even_if_delivery_fails(self):
+        self.event("slow", "when: every 1m\nrun: echo ready\nto: http://team")
+
+        def fail(*args):
+            clock.now.return_value = at("2026-11-24 10:03:07")
+            raise OSError("offline")
+
+        with mock.patch.object(calendar, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = at("2026-11-24 10:01")
+            self.assertEqual(calendar.run_due(at("2026-11-24 10:01"), send=fail, out=lambda line: None), 1)
+        line, = self.log()
+        self.assertIn("undelivered", line)
+        self.assertEqual(line["ended"], "2026-11-24 10:03:07")
+        del line["ended"]
+        calendar.LOG.write_text(json.dumps(line) + "\n")
+        self.assertIn(calendar.show(line), calendar.listing(at("2026-11-24 10:02")))
+
     def test_a_run_that_ends_on_a_refusal_or_on_max_tokens_has_failed(self):
         for name, stop in (("declined", "refusal"), ("cut", "max_tokens")):
             self.event(name, "when: every 1m\nto: http://team\nfail: http://alerts", "Anything new?")
