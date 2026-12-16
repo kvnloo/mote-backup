@@ -235,6 +235,11 @@ class AnthropicProvider(unittest.TestCase):
         r, streamed = self.request(Broken((STREAMS / "tool.sse").read_bytes()), message(BLOCKS))
         self.assertEqual((r.stop, streamed, len(self.sleeps)), ("tool_use", ["Reading it."], 1))
 
+    def test_an_early_end_before_text_is_retried_too(self):
+        raw = (STREAMS / "tool.sse").read_text()
+        r, streamed = self.request(raw[:raw.index("event: content_block_start")], message(BLOCKS))
+        self.assertEqual((r.stop, streamed, len(self.sleeps)), ("tool_use", ["Reading it."], 1))
+
     def test_a_broken_stream_after_text_is_not_retried(self):
         raw = (STREAMS / "error.sse").read_bytes()
         with self.assertRaises(providers.Unreachable):

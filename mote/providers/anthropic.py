@@ -139,7 +139,7 @@ class Provider:
                 except (OSError, http.client.HTTPException) as e:
                     if (shown and not retry_after_text) or attempt == retries:
                         raise Unreachable(f"the stream broke off: {e}") from e
-                except (StatusError, RateLimited) as e:
+                except (StatusError, RateLimited, Unreachable) as e:
                     # An error event inside the stream (a gateway's "upstream stream ended", an
                     # overloaded_error) is the failure a 5xx at connect time is, and takes the same
                     # retries: but only while nothing has been handed to the caller to read, unless
@@ -188,7 +188,7 @@ def failure(status, message):
 
 def recoverable(e):
     """A mid-stream error worth another request: the same statuses send() retries."""
-    return isinstance(e, RateLimited) or e.status in (408, 409, 429) or e.status >= 500
+    return isinstance(e, (RateLimited, Unreachable)) or e.status in (408, 409, 429) or e.status >= 500
 
 
 def api_error(e):
