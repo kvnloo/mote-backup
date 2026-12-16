@@ -128,7 +128,8 @@ def view(lines, path):
 
 
 class Agent:
-    def __init__(self, cfg, resume=None, provider=None):
+    def __init__(self, cfg, resume=None, provider=None, stream=True):
+        self.stream = stream
         self.cfg = cfg
         self.provider = provider or providers.get(cfg)  # tests pass a scripted fake
         self.ctx = tools.Ctx(cwd=os.getcwd(), cfg=cfg, later=self._later)
@@ -363,7 +364,7 @@ class Agent:
                 compact = self.context >= max(self.cfg["compact_at"], self.retry_at)
                 if compact:
                     spent.update(self._compact())
-                reply = self._request(quiet=aside)
+                reply = self._request(quiet=aside or not self.stream)
                 if compact:  # a skipped summary, or a tail that is still over the threshold, is not paid for on every step
                     self.retry_at = int(self.context * GROWTH)
                 spent.update(reply.usage)

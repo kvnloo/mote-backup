@@ -125,7 +125,7 @@ def perform(name, keys, prompt, provider=None):
         ok, said = not failed, "" if said == "(no output)" else tools.cut(said, cfg["output_cap"], "The rest is not kept")
     if ok and prompt and (said or not command):
         notes = []
-        agent = Agent(cfg, provider=provider)
+        agent = Agent(cfg, provider=provider, stream=False)  # only the finished answer goes out
         agent.sink = lambda event: notes.append(event["text"]) if event["type"] == "note" else None
         ok = run_turn(agent, f"{prompt}\n\nOutput of `{command}`:\n{said}" if command else prompt) == 0
         stop = state.read(agent.path).get("stop")

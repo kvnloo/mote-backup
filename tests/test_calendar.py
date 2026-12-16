@@ -107,6 +107,21 @@ class Events(unittest.TestCase):
         session = home.HOME / "sessions" / f"{entry['session']}.jsonl"
         self.assertEqual(json.loads(session.read_text().splitlines()[0])["model"], "small-model")
 
+    def test_a_calendar_request_can_retry_after_partial_text(self):
+        self.event("news", "when: every 1m\nto: http://team", "Any news?")
+        request = self.fake.request
+
+        def interrupted(system, messages, tools, cfg, on_text, retry_after_text=False):
+            on_text("partial")
+            if not retry_after_text:
+                raise ConnectionResetError()
+            return request(system, messages, tools, cfg, on_text)
+
+        self.fake.request = interrupted
+        code, _ = self.run_due("2026-11-24 10:01", [reply(text("complete"))])
+        self.assertEqual((code, self.sent), (0, [("http://team", "news", "complete")]))
+        self.assertEqual(self.log()[0]["said"], "complete")
+
     def test_no_output_and_silent_send_nothing(self):
         self.event("quiet", "when: every 1m\nrun: true\nto: http://team", "Never asked.")
         self.event("silent", "when: every 1m\nto: http://team", "Anything new?")
