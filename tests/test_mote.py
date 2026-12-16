@@ -174,6 +174,16 @@ class SecretsInFolders(unittest.TestCase):
             self.addCleanup(path.unlink)
             self.assertEqual(self.sh(self.ctx(), 'echo "$EXISTING"'), "$EXISTING")
 
+    def test_one_session_setting_check_per_tree_walk(self):
+        path = home.HOME / "sessions/one/two/three/.env"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        self.addCleanup(path.unlink)
+        with unittest.mock.patch.object(secrets, "config", return_value={}) as config:
+            self.assertIn(path, secrets.files())
+            config.assert_called_once_with()
+        self.assertNotIn(path, secrets.files())
+
     def test_values_never_reach_the_model(self):
         c = self.ctx()
         self.assertEqual(self.sh(c, "echo token=$GH_TOKEN"), "token=$GH_TOKEN")

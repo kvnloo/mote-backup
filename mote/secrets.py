@@ -44,9 +44,9 @@ def parse(path):
 _listed = {}  # folder: (its mtime, its folders, its .env files)
 
 
-def _session_data(path):
+def _session_data():
     # Old homes can have secrets here. Only skip the folder when the home reserves it for session data.
-    return path.is_relative_to(HOME / "sessions") and config().get("session_secrets") is False
+    return HOME / "sessions" if config().get("session_secrets") is False else None
 
 
 def files():
@@ -54,9 +54,10 @@ def files():
     its mtime moved, and a scan is a stat of each folder: 5.5 ms became 0.4 ms. A listing is kept once its mtime is 2s
     old, so a file added in the same tick as the listing, on a clock that counts in seconds, is not missed."""
     found, todo = [], [HOME]
+    skip = _session_data()  # a top-down walk never reaches the children of a skipped folder
     while todo:
         folder = todo.pop()
-        if _session_data(folder):
+        if folder == skip:
             continue
         try:
             mtime = folder.stat().st_mtime_ns
@@ -86,7 +87,7 @@ def store(folder, name, value):
     path = path if path.name.endswith(".env") else path / ".env"
     if HOME != path and HOME not in path.parents:
         raise ValueError("secrets live inside the home")
-    if _session_data(path):
+    if (skip := _session_data()) and path.is_relative_to(skip):
         raise ValueError("choose a folder outside sessions for secrets")
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = [line for line in (path.read_text().splitlines() if path.exists() else [])
