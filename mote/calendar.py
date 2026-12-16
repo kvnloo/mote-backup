@@ -100,16 +100,29 @@ def events(now):
 
 
 def claim(now):
-    """The first event that is due, marked as started. The lock means two callers never start one event twice."""
+    """Mark one due event as started. The caller holds its file until the run ends."""
     RAN.mkdir(parents=True, exist_ok=True)
     with (RAN / ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for at, name, keys, prompt, _ in events(now):
             if at and at <= now:
-                (RAN / name).touch()
+                running = (RAN / name).open("a")
+                if keys.get("overlap") == "wait":
+                    try:
+                        fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        running.close()
+                        continue  # leave it due and take another event
                 os.utime(RAN / name, (now.timestamp(), now.timestamp()))
-                return name, keys, prompt
+                return name, keys, prompt, running
     return None
+
+
+def due(now):
+    while event := claim(now or datetime.now()):
+        name, keys, prompt, running = event
+        with running:
+            yield name, keys, prompt
 
 
 def perform(name, keys, prompt, provider=None):
@@ -151,8 +164,7 @@ def post(url, name, text):
 def run_due(now=None, provider=None, send=post, out=print):
     """Run each event that is due, one after another. Returns 1 if an event or a delivery failed, else 0."""
     code = 0
-    while event := claim(now or datetime.now()):
-        name, keys, prompt = event
+    for name, keys, prompt in due(now):
         started = time.time()
         try:
             ok, said, session = perform(name, keys, prompt, provider)

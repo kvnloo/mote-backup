@@ -243,6 +243,8 @@ Say which of these orders need a person today. Answer [SILENT] if none does.
 
 - `when` is five cron fields, or `every 15m` (also `h` and `d`), or one date and time
   (`2026-12-01 09:00`). Times are local time.
+- With `overlap: wait`, a new run of this event waits for the last one to finish, including
+  delivery. Other events can run while it waits. Missed times count as one run.
 - `run` is a shell command, started in the home. With no
   prompt below it, no model is called and no token is spent.
 - The prompt is a normal new session. With `run`, it gets the command's output, and no output

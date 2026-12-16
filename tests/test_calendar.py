@@ -133,8 +133,28 @@ class Events(unittest.TestCase):
     def test_two_callers_never_start_one_event_twice(self):
         self.event("once", "when: every 1m\nrun: echo x")
         now = at("2026-11-24 10:01")
-        self.assertEqual(calendar.claim(now)[0], "once")
+        self.assertEqual([name for name, _, _ in calendar.due(now)], ["once"])
         self.assertIsNone(calendar.claim(now))
+
+    def test_wait_leaves_a_busy_event_due_and_runs_the_others(self):
+        self.event("first", "when: every 1m\noverlap: wait\nrun: echo ready\nto: http://team")
+        self.event("second", "when: every 2m\nrun: true")
+
+        def deliver(*args):
+            self.assertEqual(self.run_due("2026-11-24 10:04")[0], 0)
+            self.assertEqual([row["event"] for row in self.log()], ["second"])
+            self.assertEqual(calendar.last(calendar.DIR / "first.md"), at("2026-11-24 10:01"))
+
+        calendar.run_due(at("2026-11-24 10:01"), self.fake, deliver, lambda line: None)
+        self.assertNotIn("undelivered", self.log()[-1])
+        self.assertEqual(self.run_due("2026-11-24 10:04")[0], 0)
+        self.assertEqual([row["event"] for row in self.log()], ["second", "first", "first"])
+
+    def test_overlap_is_allowed_by_default(self):
+        self.event("poll", "when: every 1m\nrun: true")
+        for _ in calendar.due(at("2026-11-24 10:01")):
+            self.assertEqual(self.run_due("2026-11-24 10:02")[0], 0)
+        self.assertEqual(self.log()[0]["event"], "poll")
 
     def test_listing_shows_past_and_next(self):
         self.event("disk", "when: every 5m\nrun: echo ok")
