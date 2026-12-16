@@ -174,7 +174,24 @@ class OpenAIProvider(unittest.TestCase):
         r, _ = self.request(raw, stream(tool_call(0, "new", "read", '{"path": "a"}'), finish="tool_calls"))
         self.assertEqual(r.content, [{"type": "tool_use", "id": "new", "name": "read", "input": {"path": "a"}}])
 
-    def test_a_broken_connection_is_not_retried(self):
+    def test_a_reset_discards_the_partial_call_and_retries_only_the_request(self):
+        raw = stream(tool_call(0, "old", "read", "{")).split("\n\n")[0] + "\n\n"
+        r, _ = self.request(Broken(raw.encode()), stream(tool_call(0, "new", "read", '{}'), finish="tool_calls"))
+        self.assertEqual(r.content, [{"type": "tool_use", "id": "new", "name": "read", "input": {}}])
+        self.assertEqual(self.opener.requests[0]["body"], self.opener.requests[1]["body"])
+        self.assertEqual(len(self.sleeps), 1)
+
+    def test_a_quiet_job_can_retry_a_reset_after_text(self):
+        r, _ = self.request(Broken(stream({"content": "partial"}).encode()), stream({"content": "complete"}),
+                            retry_after_text=True)
+        self.assertEqual(r.content, [{"type": "text", "text": "complete"}])
+
+    def test_resets_stop_at_the_retry_limit(self):
+        with self.assertRaises(providers.Unreachable):
+            self.request(Broken(), Broken(), Broken())
+        self.assertEqual((len(self.opener.requests), len(self.sleeps)), (3, 2))
+
+    def test_a_broken_connection_after_text_is_not_retried(self):
         with self.assertRaises(providers.Unreachable):
             self.request(Broken(stream({"content": "Hello"}).encode()), stream({"content": "unused"}))
         self.assertEqual((len(self.opener.requests), self.sleeps), (1, []))

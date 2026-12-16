@@ -231,9 +231,15 @@ class AnthropicProvider(unittest.TestCase):
         # Cut after message_delta, before message_stop: the stop reason is in, and the SDK took it too.
         self.assertEqual(self.request(raw[:raw.index("event: message_stop")])[0].stop, "tool_use")
 
-    def test_a_broken_stream_is_not_retried(self):
+    def test_a_broken_stream_before_text_is_retried(self):
+        r, streamed = self.request(Broken((STREAMS / "tool.sse").read_bytes()), message(BLOCKS))
+        self.assertEqual((r.stop, streamed, len(self.sleeps)), ("tool_use", ["Reading it."], 1))
+
+    def test_a_broken_stream_after_text_is_not_retried(self):
+        raw = (STREAMS / "error.sse").read_bytes()
         with self.assertRaises(providers.Unreachable):
-            self.request(Broken((STREAMS / "tool.sse").read_bytes()), message(BLOCKS))
+            self.request(Broken(b"".join(line for line in raw.splitlines(keepends=True)
+                                         if not line.startswith(b"event:"))), message(BLOCKS))
         self.assertEqual(len(self.opener.requests), 1)
 
     # Retries and errors

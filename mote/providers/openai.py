@@ -55,8 +55,9 @@ class Provider:
             with self.send(url, headers, data, RETRIES) as resp:
                 try:
                     return accumulate(resp, show)
-                except (OSError, http.client.HTTPException) as e:  # never retried: text may have been shown
-                    raise Unreachable(f"the stream broke off: {e}") from e
+                except (OSError, http.client.HTTPException) as e:
+                    if (shown and not retry_after_text) or attempt == RETRIES:
+                        raise Unreachable(f"the stream broke off: {e}") from e
                 except (StatusError, RateLimited) as e:
                     # Replaying visible output duplicates it; a quiet job can discard that output.
                     if (shown and not retry_after_text) or attempt == RETRIES or not recoverable(e):
