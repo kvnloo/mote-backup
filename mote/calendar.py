@@ -193,5 +193,7 @@ def listing(now=None, past=10):
     lines.append("# next")
     for at, name, keys, _, problem in sorted(events(now), key=lambda e: (e[0] is None, e[0], e[1])):
         when = "now" if at and at <= now else at.isoformat(" ", "minutes") if at else "never again"
-        lines.append(f"{problem or when}  {name}  ({keys.get('when', 'no `when`')})")
+        minutes = int((now - at).total_seconds() // 60) if at and at <= now else 0
+        late = f"  {minutes}m late" if minutes else ""
+        lines.append(f"{problem or when}  {name}  ({keys.get('when', 'no `when`')}){late}")
     return "\n".join(lines)

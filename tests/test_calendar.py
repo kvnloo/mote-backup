@@ -150,6 +150,15 @@ class Events(unittest.TestCase):
         self.assertIn("never again  party", coming)
         self.assertIn("bad `when`", coming)
 
+    def test_listing_distinguishes_overdue_from_due_this_minute(self):
+        self.event("old", "when: every 15m")
+        self.event("new", "when: 2026-11-24 12:00")
+        self.event("later", "when: 2026-11-24 12:01")
+        shown = calendar.listing(at("2026-11-24 12:00")).splitlines()
+        self.assertIn("now  old  (every 15m)  105m late", shown)
+        self.assertIn("now  new  (2026-11-24 12:00)", shown)
+        self.assertEqual(sum("late" in row.split() for row in shown), 1)
+
 
 class Serve(unittest.TestCase):
     def setUp(self):
