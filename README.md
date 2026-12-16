@@ -253,8 +253,8 @@ Say which of these orders need a person today. Answer [SILENT] if none does.
 - `model` is a name from `models` in `config.json`, so an event can run on another provider.
   A name that is not there makes the event fail. `effort` can be set for one event too.
 
-`mote calendar run` runs the events that are due, one after another, and exits. mote has no
-process that is always up: cron, launchd or a client calls this command each minute.
+`mote calendar run` runs the events that are due and exits. The event that has waited longest runs
+first. Ties go by name. Cron, launchd or a client calls this command each minute.
 
 ```
 * * * * *  mote calendar run

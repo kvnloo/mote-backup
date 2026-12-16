@@ -130,6 +130,21 @@ class Events(unittest.TestCase):
             self.assertEqual((entry["ok"], entry["said"], bool(entry["session"])), (False, f"the run ended on {stop}", True))
             (calendar.DIR / f"{name}.md").unlink()
 
+    def test_a_frequent_event_cannot_keep_a_later_name_waiting(self):
+        self.event("a", "when: every 1m")
+        self.event("z", "when: */15 * * * *")
+        self.event("bad", "when: tomorrow")
+        self.assertEqual(calendar.claim(at("2026-11-24 10:15"))[0], "a")
+        self.assertEqual(calendar.claim(at("2026-11-24 10:16"))[0], "z")
+        self.assertEqual(calendar.claim(at("2026-11-24 10:16"))[0], "a")
+        self.assertIsNone(calendar.claim(at("2026-11-24 10:16")))
+
+    def test_events_due_together_go_by_name(self):
+        for name in ("z", "a"):
+            self.event(name, "when: every 1m")
+        now = at("2026-11-24 10:01")
+        self.assertEqual([calendar.claim(now)[0] for _ in range(2)], ["a", "z"])
+
     def test_two_callers_never_start_one_event_twice(self):
         self.event("once", "when: every 1m\nrun: echo x")
         now = at("2026-11-24 10:01")

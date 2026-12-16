@@ -90,17 +90,17 @@ def last(path):
 def events(now):
     """[(time of the next run or None, name, keys, prompt, problem)] for every event file."""
     out = []
-    for path in sorted(DIR.glob("*.md")):
+    for path in DIR.glob("*.md"):
         keys, prompt = parse(path)
         try:
             out.append((following(keys["when"], last(path)), path.stem, keys, prompt, ""))
         except (KeyError, ValueError) as e:
             out.append((None, path.stem, keys, prompt, f"bad `when`: {e}"))
-    return out
+    return sorted(out, key=lambda e: (e[0] is None, e[0], e[1]))
 
 
 def claim(now):
-    """The first event that is due, marked as started. The lock means two callers never start one event twice."""
+    """The event due longest, marked as started. The lock means two callers never start one event twice."""
     RAN.mkdir(parents=True, exist_ok=True)
     with (RAN / ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -191,7 +191,7 @@ def listing(now=None, past=10):
             rows = f.read().decode(errors="replace").splitlines()[1 if cut else 0:]  # after a cut, the first is a part
             lines += [show(json.loads(row)) for row in rows[-past:]]
     lines.append("# next")
-    for at, name, keys, _, problem in sorted(events(now), key=lambda e: (e[0] is None, e[0], e[1])):
+    for at, name, keys, _, problem in events(now):
         when = "now" if at and at <= now else at.isoformat(" ", "minutes") if at else "never again"
         lines.append(f"{problem or when}  {name}  ({keys.get('when', 'no `when`')})")
     return "\n".join(lines)
