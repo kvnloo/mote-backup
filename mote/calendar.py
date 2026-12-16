@@ -122,16 +122,20 @@ def perform(name, keys, prompt, provider=None):
     if command:
         ctx = tools.Ctx(cwd=str(home.HOME), cfg=cfg)
         said, failed = tools.run("bash", {"cmd": command, "timeout": int(keys.get("timeout") or 600)}, ctx)
-        ok, said = not failed, "" if said == "(no output)" else tools.cut(said, cfg["output_cap"], "The rest is not kept")
+        ok, said = not failed, "" if said == "(no output)" else said
     if ok and prompt and (said or not command):
         notes = []
         agent = Agent(cfg, provider=provider)
         agent.sink = lambda event: notes.append(event["text"]) if event["type"] == "note" else None
-        ok = run_turn(agent, f"{prompt}\n\nOutput of `{command}`:\n{said}" if command else prompt) == 0
+        if command:
+            prompt += f"\n\nOutput of `{command}`:\n"
+        ok = run_turn(agent, prompt, result=said) == 0
         stop = state.read(agent.path).get("stop")
         if ok and stop in ("refusal", "max_tokens"):  # the turn ended, and with no answer: nobody is there to see the note
             ok, notes = False, [f"the run ended on {stop}"]
         said, session = agent.answer if ok else (notes[-1] if notes else "the turn failed"), agent.path.stem
+    elif said:  # no session to keep the result
+        said = tools.cut(said, cfg["output_cap"], "The rest is not kept")
     return ok, "" if ok and SILENT in said else said.strip(), session
 
 

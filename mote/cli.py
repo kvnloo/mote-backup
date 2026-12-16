@@ -144,9 +144,9 @@ def manage(cmd, rest):
     return 0
 
 
-def run_turn(agent, text, images=()):
+def run_turn(agent, text, images=(), result=""):
     try:
-        used = agent.turn(text, images=images)
+        used = agent.turn(text, images=images, result=result)
         agent.note(f"  {agent.report(used)} · {agent.timing()}")
         return 0
     except (KeyboardInterrupt, EOFError):

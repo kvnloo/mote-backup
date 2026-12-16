@@ -333,7 +333,7 @@ class Agent:
         self.context = used["in"] + used["read"] + used["write"]
         return reply
 
-    def turn(self, text, images=(), aside=False):
+    def turn(self, text, images=(), aside=False, result=""):
         """Run one user message, with its pictures (image blocks), to completion. Returns the usage of this turn.
 
         After a long turn the agent looks back, and that is an aside: a message the harness sends inside the same turn
@@ -357,7 +357,12 @@ class Agent:
             self._state(("seen",), state="running", since=round(time.time(), 2), stop=None, session=self.path.stem, seen=client, who=who,
                         model=self.cfg["model"], asked=round(time.time(), 2), tool_calls=None, thought=None, messages=None)
             self.taking = True
-        self._add({"role": "user", "content": [*images, *([{"type": "text", "text": text}] if text else [])] if images else text})
+        if result and len(result) <= self.cfg["output_cap"]:
+            text, result = text + result, ""
+        content = [*images, *([{"type": "text", "text": text}] if text else [])]
+        if result:  # the output of a calendar command, kept like a tool result
+            content.append({"type": "text", "text": result, "result": True})
+        self._add({"role": "user", "content": content if images or result else text})
         try:
             while True:
                 compact = self.context >= max(self.cfg["compact_at"], self.retry_at)

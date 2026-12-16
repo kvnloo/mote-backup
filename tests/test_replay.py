@@ -453,6 +453,20 @@ class Replay(unittest.TestCase):
         b = self.agent([reply(text("back"))], resume=a.path)
         self.assertEqual(b.messages, a.messages)  # a resumed session sees the same cut, with the same names
 
+    def test_a_long_calendar_result_can_be_read_without_running_the_command_again(self):
+        from mote import calendar, cli
+        fake = FakeProvider([reply(text("done"))])
+        ok, answer, session = calendar.perform("count", {"run": "seq 1 5000"}, "Count the lines.", fake)
+        self.assertEqual((ok, answer), (True, "done"))
+        prompt, result = fake.requests[0]["messages"][0]["content"]
+        self.assertEqual(prompt["text"], "Count the lines.\n\nOutput of `seq 1 5000`:\n")
+        self.assertLess(len(result["text"]), CFG["output_cap"] + 200)
+        name = re.search(r"`mote result (\d+\.\d+)`", result["text"]).group(1)
+        path, out = home.sessions() / (session + ".jsonl"), io.StringIO()
+        with mock.patch.dict(os.environ, {"MOTE_SESSION": str(path)}), contextlib.redirect_stdout(out):
+            cli.manage("result", [name])
+        self.assertEqual(out.getvalue(), "".join(f"{n}\n" for n in range(1, 5001)))
+
     def test_what_marks_a_result_for_the_cut_is_never_sent(self):
         from mote.agent import shown
         ended = {"role": "user", "content": [{"type": "text", "text": "x" * 50, "result": True}, {"type": "text", "text": "y" * 50}]}

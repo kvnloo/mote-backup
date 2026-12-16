@@ -246,7 +246,8 @@ Say which of these orders need a person today. Answer [SILENT] if none does.
 - `run` is a shell command, started in the home. With no
   prompt below it, no model is called and no token is spent.
 - The prompt is a normal new session. With `run`, it gets the command's output, and no output
-  means there is nothing to do: the model is not called.
+  means there is nothing to do: the model is not called. If the output is longer than
+  `output_cap`, the session keeps all of it and the prompt says how to read it with `mote result`.
 - `to` is the URL that gets what the event said. `to` in `config.json` is the default for all
   events. `fail` is the URL for a failure; without it, a failure goes to `to`.
 - An event with nothing to say sends nothing: no output, or an answer with `[SILENT]` in it.
