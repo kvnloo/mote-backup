@@ -338,6 +338,8 @@ class Recall(unittest.TestCase):
             part = Path(folder) / "topic.md"
             self.assertEqual(write(part, "é\n" * 300), "ok")
             self.assertEqual(write(part, "é" * 600), "ok")
+            self.assertEqual(write(part, "é" * 600 + "\n"), "ok")  # read strips the final newline
+            self.assertEqual(tools.read(c, str(part)), ("é" * 600, False))
             self.assertIn("exceeds one read", write(part, "é" * 601))
             self.assertIn("exceeds one read", write(part, "a\n" + "x" * 598))
             self.assertIn("exceeds one read", write(part, "\n" * 301))
@@ -362,6 +364,8 @@ class Recall(unittest.TestCase):
         self.assertIn("`mote recall <words>` greps memory, skills and problems at once", prompt)
         self.assertIn("rules that always apply", prompt)
         self.assertIn("one read", prompt)
+        for guide in (prompt, harness):
+            self.assertIn("one read call per file", guide)
         self.assertIn("I never list the folder", harness)
         self.assertIn("all I know of one subject", harness)
         self.assertIn("I start a new skill only for a subject that has none", harness)

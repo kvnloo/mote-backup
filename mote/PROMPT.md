@@ -24,7 +24,7 @@ Everything a tool returns is re-read on every later step, so ask for only what y
 {memory}
 
 # Skills
-You have {skills} skills in skills/. They are not listed here and you do not list them: you search. `mote recall <words>` greps memory, skills and problems at once and gives the lines around the best hits, each with its file and line, and `grep -rn <word> skills/<name>` gives more of one skill. Read the entry and follow the links you need. Before a task, search for its subject first.
+You have {skills} skills in skills/. They are not listed here and you do not list them: you search. `mote recall <words>` greps memory, skills and problems at once and gives the lines around the best hits, each with its file and line, and `grep -rn <word> skills/<name>` gives more of one skill. Read the entry and follow the links you need. Use one read call per file so each gets its own output budget. Independent calls can share a step. Before a task, search for its subject first.
 
 # Connectors
 {connectors}

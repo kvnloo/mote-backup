@@ -198,7 +198,7 @@ def edit(ctx, path, new, old=None):
         os.close(folder)
     if p.suffix == ".md" and HOME / "skills" in p.parents:
         lines = new.splitlines()
-        size = len(new) if len(lines) < 2 else sum(len(line) + 1 for line in lines)
+        size = len(lines[0]) if len(lines) == 1 else sum(len(line) + 1 for line in lines)
         if size > ctx.cfg["output_cap"] or len(lines) > READ_LINES:
             return f"ok. {p.name} exceeds one read. Move a topic to a nearby file and link it from SKILL.md.", False
     if p.suffix == ".md" and HOME in p.parents and len(new) > MOST:
