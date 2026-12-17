@@ -710,6 +710,17 @@ class State(unittest.TestCase):
         short.turn("two steps, and an answer that is cut off")
         self.assertEqual(len(short.provider.requests), 2)  # no looking back after an answer that did not end well
 
+    def test_idle_messages_in_one_clock_tick_keep_their_order(self):
+        from mote import serve, state
+        with mock.patch("time.time", return_value=1700000000.0):
+            _, _, agent = serve.answer("start", [], "sample", provider=FakeProvider([reply(text("first"))]))
+            serve.say("sample", "second")
+            serve.say("sample", "third")
+            messages = state.read(agent.path)["messages"].values()
+            self.assertEqual(len({m["at"] for m in messages}), 3)
+            self.assertEqual([m["text"] for m in sorted(messages, key=lambda m: m["at"])], ["first", "second", "third"])
+            self.assertIn("last word: mine · third", serve.sessions())
+
     def test_the_agent_knows_its_sessions_and_can_write_to_one_unasked(self):
         from mote import serve, state
         from mote.cli import is_command as cli_is_command

@@ -57,15 +57,17 @@ def say(user, text):
     from .agent import Agent
     named, cfg = home.sessions() / f"{os.path.basename(str(user))}.jsonl", home.config()
     path = named if named.exists() else session(user)  # a session by its id, as `mote sessions` gives it for a run, or by its person
-    if state.read(path).get("state") == "running":  # the turn takes it from its state after its next tool calls, or keeps it as a note at its end
+    previous = state.read(path)
+    if previous.get("state") == "running":  # the turn takes it from its state after its next tool calls, or keeps it as a note at its end
         sender = Path(os.environ["MOTE_SESSION"]).stem if os.environ.get("MOTE_SESSION") else "a terminal"
         state.change(path, {"inbox": {f"said-{time.time_ns()}": {"text": text, "from": sender}}})
         return f"{user} is in a turn now: it gets this after its next tool calls"
     agent = Agent(cfg, resume=path if path.exists() else None, provider=type("", (), {"name": cfg["provider"]}))
     agent.path = path
     agent._add({"role": "user", "content": f"(You wrote this to this session yourself, with `mote sessions say`, without being asked: {text})"})
-    at = round(time.time(), 2)
-    agent._state(user=str(user), state="idle", since=at, stop="said", messages={f"said-{int(at)}": {"text": text, "at": at}})
+    last = max((m["at"] for m in (previous.get("messages") or {}).values()), default=0)
+    at = max(round(time.time(), 2), round(last + 0.01, 2))
+    agent._state(user=str(user), state="idle", since=at, stop="said", messages={f"said-{time.time_ns()}": {"text": text, "at": at}})
     return f"sent to {user}"
 
 
