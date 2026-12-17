@@ -88,6 +88,32 @@ class Events(unittest.TestCase):
         self.assertEqual(len(self.run_due("2026-11-24 10:10")[1]), 1)
         self.assertEqual([(e["event"], e["ok"], e["said"]) for e in self.log()], [("disk", True, "91% full")] * 2)
 
+    def test_no_capacity_leaves_the_first_event_due(self):
+        self.event("early", "when: every 1m\nrun: echo ready\noverlap: wait")
+        now = at("2026-11-24 10:01")
+        self.assertEqual(calendar.run_due(now, admit=lambda: False), 0)
+        self.assertFalse((calendar.RAN / "early").exists())
+        self.assertFalse(calendar.LOG.exists())
+        self.assertEqual(len(self.run_due("2026-11-24 10:01")[1]), 1)
+
+    def test_capacity_is_checked_after_delivery_and_before_the_next_claim(self):
+        self.event("a", "when: every 1m\nrun: echo done\nto: http://team\noverlap: wait")
+        self.event("b", "when: every 1m\nrun: echo later")
+        now = at("2026-11-24 10:01")
+
+        def offline(*args):
+            self.sent.append(args)
+            raise OSError("offline")
+
+        lines = []
+        code = calendar.run_due(now, send=offline, out=lines.append, admit=lambda: not self.sent)
+        self.assertEqual((code, len(lines)), (1, 1))
+        self.assertEqual(self.sent, [("http://team", "a", "done")])
+        self.assertIn("undelivered", self.log()[0])
+        self.assertFalse((calendar.RAN / "b").exists())
+        self.assertEqual(len(self.run_due("2026-11-24 10:01")[1]), 1)
+        self.assertEqual([e["event"] for e in self.log()], ["a", "b"])
+
     def test_many_missed_times_are_one_run(self):
         self.event("tick", "when: * * * * *\nrun: echo hi")
         self.assertEqual(len(self.run_due("2026-11-24 18:00")[1]), 1)
