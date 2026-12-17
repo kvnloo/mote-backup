@@ -670,7 +670,8 @@ class State(unittest.TestCase):
         self.assertEqual(run_turn(agent, "do the work"), 0)
         self.assertEqual(agent.answer, "the answer")  # the reflection does not change what the user is told
         self.assertEqual((home.HOME / "skills/learned/SKILL.md").read_text().split("\n\n")[1], "kept")  # and it can write
-        self.assertEqual(agent.messages[-4]["content"], LEARN)
+        self.assertEqual(agent.messages[-4]["content"], LEARN.format(lines=300, cap=8000))
+        self.assertIn("Never shorten existing text to fit", agent.messages[-4]["content"])
         shown = [e.get("text") for e in events]
         self.assertIn("reflecting", shown)
         self.assertNotIn("kept one thing", " ".join(map(str, shown)))
@@ -687,6 +688,21 @@ class State(unittest.TestCase):
         self.assertEqual(run_turn(agent, "hi"), 0)  # a turn with fewer calls has none
         self.assertEqual((agent.answer, len(fake.requests)), ("short", 7))
         self.assertEqual(home.DEFAULTS["learn_after"], 8)
+
+    def test_reflection_gives_the_read_limits_after_the_initial_prompt_was_compacted(self):
+        from fake import call
+        from mote import tools
+        from mote.agent import Agent
+        fake = FakeProvider([reply(call("bash", {"cmd": "true"}), usage=(900, 5, 0, 0)),
+                             reply(text("work done")), reply(text("answer")), reply(text("nothing to keep"))])
+        cfg = {**home.config(), "output_cap": 1234, "learn_after": 1, "compact_at": 500, "keep_recent": 0}
+        agent = Agent(cfg, provider=fake)
+        agent.turn("initial prompt")
+        messages = fake.requests[-1]["messages"]
+        self.assertEqual(agent.summary, "work done")
+        self.assertNotIn("initial prompt", str(messages))
+        self.assertIn(f"{tools.READ_LINES} lines and 1234 characters", messages[-1]["content"])
+        self.assertEqual(agent.answer, "answer")
 
     def test_a_stop_during_the_reflection_ends_it_and_not_the_turn(self):
         from fake import call

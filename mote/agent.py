@@ -31,8 +31,10 @@ SUMMARY = ("The earlier conversation was compacted. Its full text is in {path}: 
 
 
 LEARN = ("Before moving on, look back over the work above. If you worked out a procedure you would want next time, hit "
-         "a dead end worth avoiding, or were corrected, update the matching part of the skill and link new parts "
-         "from SKILL.md. Put any durable fact "
+         "a dead end worth avoiding, or were corrected, follow the skill's directions for saving lessons. Update "
+         "the matching part and link new parts from SKILL.md. One read covers at most {lines} lines and {cap} "
+         "characters. If an addition would put a file over either limit, give the addition its own part. "
+         "Never shorten existing text to fit. Put any durable fact "
          "about me in my file in users/ when the harness named me, or else in BODY.md. Correct text where it stands instead of adding to the end. The bar is "
          "high: keep only what would change how you act in a different session, and most turns leave nothing. Reply "
          "with one line saying what you changed, or `nothing to keep`.")
@@ -421,7 +423,8 @@ class Agent:
             if not aside and stop == "end_turn" and 0 < self.cfg["learn_after"] <= self.calls:  # only after real work
                 self.note("  reflecting")
                 try:
-                    spent.update(self.turn(LEARN, aside=True))
+                    learn = LEARN.format(lines=tools.READ_LINES, cap=self.cfg["output_cap"])
+                    spent.update(self.turn(learn, aside=True))
                 except KeyboardInterrupt:
                     pass  # the answer is given: a stop now ends the looking back and not the turn
         except KeyboardInterrupt:
