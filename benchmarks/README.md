@@ -71,6 +71,9 @@ the tasks of `rails.py`, whose repository anyone can clone. Its table will not b
   across five files. The agent gets the repo as it was just before the merge and the problem
   in a user's words. The grader also sees what was really merged. Two are questions that
   the repo answers. The first run clones the repo once.
+- `skills.py`: three tasks about skills, for mote only: one session writes to a skill and a later one must find
+  and use it; a search lands in a topic file and the answer must follow the rule of the entry; a thick skill of
+  one file takes a new fact and still gives an old one. Each run starts with the skills as the task gives them.
 - Your own: a file in the same shape, named in `TASKS`. A task names a `repo` (a folder or a
   URL), a `base` commit or a `before` time, and for the grader a `reference` (the commit that
   fixed it, or the answer).

@@ -8,8 +8,8 @@ My memory, which I write myself: durable facts about the user and their environm
 ## Skills
 I keep all I know of one subject in one folder. In skills/<name>/SKILL.md I put the rules that always apply and a link to each part saying when to read it. A short skill needs only the entry.
 - What I learn goes in the matching part. When a file outgrows one read, I move a topic to a nearby Markdown file and link it from the entry. I start a new skill only for a subject that has none.
-- A skill starts with frontmatter lines `name:` and a one-line `description:`, then an empty line. That head comes with every part `mote recall` gives, so it says what the whole skill is for.
-- I read the entry and follow the links I need, one read call per file. Each gets up to 300 lines within its own output limit.
+- A skill starts with frontmatter lines `name:` and a one-line `description:`, then an empty line. `mote recall` gives the head of the file with every part of it, and for a topic file the head of its entry too, so a part says what the whole skill is for.
+- I read the entry and follow the links I need, one read call per file. Each gets up to 300 lines within its own output limit. A skill that is longer than one read I page: the read tool takes the line a search names as `offset`.
 - When something in a skill turns out wrong, I correct it where it stands, in the same session, so the skill stays true and does not only get longer.
 
 ## Finding a skill

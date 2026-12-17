@@ -152,7 +152,8 @@ def hermes_usage(session_id):
 
 def mote_usage(before):
     """Usage from the session files this run made. The reflection turn is counted, and also shown on its own."""
-    new = [p for p in (MOTE_HOME / "sessions").glob("*.usage") if p.name not in before]
+    new = sorted((p for p in (MOTE_HOME / "sessions").glob("*.usage") if p.name not in before),
+                 key=lambda p: p.stat().st_mtime)  # in the order they ran: the answer is that of the last session
     u = {"requests": 0, "in": 0, "read": 0, "write": 0, "out": 0, "tool_calls": 0, "sessions": len(new),
          "model_seconds": 0, "reflection": {"requests": 0, "in": 0, "read": 0, "write": 0, "out": 0}}
     final = ""
@@ -199,10 +200,19 @@ def run(name, task, agent, n, files):
         .replace("<HERMES>", str(HERMES_HOME))
     if agent == "mote" and START.exists():  # each run starts with the same memory: what one run learns, the next must not read
         shutil.copy(START, MOTE_HOME / "BODY.md")
+    if agent == "mote":  # a task about skills names them, and each run starts with them as the task gives them
+        for skill in task.get("skills", []):
+            shutil.rmtree(MOTE_HOME / "skills" / skill, ignore_errors=True)
+        for rel, text in (task.get("home") or {}).items():
+            (MOTE_HOME / rel).parent.mkdir(parents=True, exist_ok=True)
+            (MOTE_HOME / rel).write_text(text)
     before = {p.name for p in (MOTE_HOME / "sessions").glob("*.usage")}
     start = time.time()
     try:
         guard = ["sandbox-exec", "-p", profile] if shutil.which("sandbox-exec") else []  # a Mac has the seatbelt; CI does not
+        if agent == "mote" and task.get("first"):  # an earlier session of its own, which may write to the home
+            subprocess.run([*guard, *cmd[:-1], "[Benchmark run: local only.] " + task["first"]], cwd=work, env=ENV,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT)
         r = subprocess.run([*guard, *cmd], cwd=work, env=ENV, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=TIMEOUT)
         stdout, stderr, code = r.stdout, r.stderr, r.returncode

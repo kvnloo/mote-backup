@@ -1,6 +1,7 @@
 """Recall by search, not by loading. grep names the files that hold a word of the query, and what comes back is the
 lines around the hits that share the most words with it, never a file whole. With a part of a file comes the head of
-that file, the text before its first empty line, so the part says what it is a part of. No index: the files are it.
+that file, the text before its first empty line, so the part says what it is a part of. A file beside the SKILL.md of
+a skill is a part of that skill, and comes with the head of that entry too. No index: the files are it.
 
 It searches the Markdown of the whole home, so it knows no memory, skill or problem by name, and a folder that a home
 makes up for itself is searched like the rest. Left out is what is not knowledge: SOUL.md, which the prompt has whole,
@@ -47,6 +48,10 @@ def recall(query, limit=5, width=1200):
     for _, _, name, start, end, lines in sorted(sorted(hits)[:limit], key=lambda h: (h[2], h[3])):  # in reading order
         if name != last:
             head = "\n".join(lines).split("\n\n")[0].strip()[:HEAD]
+            entry = next((d / "SKILL.md" for d in (HOME / name).parents if HOME in d.parents and (d / "SKILL.md").is_file()), None)
+            if entry and entry != HOME / name:  # a topic of a skill: the entry says what the skill is for, and has its shared rules
+                first = entry.read_text(errors="replace").split("\n\n")[0].strip()[:HEAD]
+                out.append(f"## {entry.relative_to(HOME)} (the entry of this skill)\n{first}")
             out.append(f"## {name}" + (f"\n{head}" if start else ""))  # a part from the top of the file holds the head
             last = name
         chunk = "\n".join(lines[start:end + 1]).strip()

@@ -273,6 +273,12 @@ class Recall(unittest.TestCase):
         self.assertIn("## skills/shire/SKILL.md\n---\nname: shire\ndescription: Hobbit lore.\n---\n\n[skills/shire/SKILL.md:8", out)
         self.assertIn("# Second breakfast\nServed at eleven; bring seed cake and ale.", out)
         self.assertEqual(out.count("name: shire"), 1)  # the head comes once for a file, however many parts of it
+        # A topic file of the skill comes with the head of its entry, which says what the skill is for.
+        (d / "meals.md").write_text("# Meals\n\n" + filler + "\nElevenses are at eleven sharp, with a pipe.\n")
+        out = recall("elevenses pipe")
+        self.assertIn("## skills/shire/SKILL.md (the entry of this skill)\n---\nname: shire\ndescription: Hobbit lore.\n---\n\n"
+                      "## skills/shire/meals.md\n# Meals\n\n[skills/shire/meals.md:", out)
+        (d / "meals.md").unlink()
         self.assertLess(len(out), 3000)
         (d / "SKILL.md").write_text("Lore of the Shire.\n\n" + "A long road.\n" * 500000 + "The Brandywine bridge.\n")
         took = time.time()
@@ -348,7 +354,17 @@ class Recall(unittest.TestCase):
             self.assertEqual(write(part, "é" * 600 + "\n"), "ok")  # read strips the final newline
             self.assertEqual(tools.read(c, str(part)), ("é" * 600, False))
             self.assertIn("exceeds one read", write(part, "é" * 601))
-            self.assertIn("exceeds one read", write(part, "a\n" + "x" * 598))
+            exact = "a\n" + "x" * 598  # 600 characters as read returns them: one read, with or without a final newline
+            for body in (exact, exact + "\n"):
+                self.assertEqual(write(part, body), "ok")
+                self.assertEqual(tools.read(c, str(part)), (exact, False))
+            self.assertIn("exceeds one read", write(part, "a\n" + "x" * 599))
+            self.assertEqual(tools.read(c, str(part))[0], "a\n[lines 1-1 of 2]")
+            # The note comes when a file passes one read or grows past it, not for each edit of a long one.
+            self.assertEqual(write(part, "b\n" + "x" * 599), "ok")
+            self.assertEqual(tools.run("edit", {"path": str(part), "old": "b\n", "new": "\n"}, c), ("ok", False))
+            self.assertIn("exceeds one read", write(part, "b\n" + "x" * 700))
+            self.assertEqual(write(part, "short"), "ok")
             self.assertIn("exceeds one read", write(part, "\n" * 301))
             self.assertEqual(write(Path(folder) / "helper.py", "\n" * 301), "ok")
         with tempfile.TemporaryDirectory(dir=home.HOME) as folder:

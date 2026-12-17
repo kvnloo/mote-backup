@@ -166,8 +166,8 @@ def read(ctx, path, offset=1, limit=READ_LINES):
     for line in lines[start:start + limit]:  # stop at the size budget on a line boundary, so paging loses nothing
         if chunk and size + len(line) + 1 > ctx.cfg["output_cap"]:
             break
+        size += len(line) + bool(chunk)  # the size of the text as it is returned: a newline between lines, none after the last
         chunk.append(line)
-        size += len(line) + 1
     text = "\n".join(chunk)
     if len(chunk) < len(lines):
         text += f"\n[lines {start + 1}-{start + len(chunk)} of {len(lines)}]"
@@ -181,8 +181,8 @@ def edit(ctx, path, new, old=None):
     folder = os.open(p.parent, os.O_RDONLY)  # two runs may edit one file; a lock on the file would go with it in os.replace
     try:
         fcntl.flock(folder, fcntl.LOCK_EX)
+        text = p.read_text() if old or p.exists() else ""
         if old:
-            text = p.read_text()
             count = text.count(old)
             if count != 1:
                 return f"`old` occurs {count} times in {p.name}; it must occur exactly once.", True
@@ -197,9 +197,10 @@ def edit(ctx, path, new, old=None):
     finally:
         os.close(folder)
     if p.suffix == ".md" and HOME / "skills" in p.parents:
-        lines = new.splitlines()
-        size = len(lines[0]) if len(lines) == 1 else sum(len(line) + 1 for line in lines)
-        if size > ctx.cfg["output_cap"] or len(lines) > READ_LINES:
+        def over(body):  # more than one default read gives, counted as read counts it
+            lines = body.splitlines()
+            return len("\n".join(lines)) > ctx.cfg["output_cap"] or len(lines) > READ_LINES
+        if over(new) and (not over(text) or len(new) > len(text)):  # said when a file passes one read or grows past it, not for each edit of a long one
             return f"ok. {p.name} exceeds one read. Move a topic to a nearby file and link it from SKILL.md.", False
     if p.suffix == ".md" and HOME in p.parents and len(new) > MOST:
         return f"ok. {p.name} is now {len(new):,} characters, over the {MOST:,} of one file: move a part into a file of its own.", False
