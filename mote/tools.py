@@ -21,6 +21,7 @@ def _schema(name, description, required, **props):
             "input_schema": {"type": "object", "properties": props, "required": required}}
 
 
+READ_LINES = 300
 S, I, O = {"type": "string"}, {"type": "integer"}, {"type": "object"}
 
 SCHEMAS = [
@@ -30,7 +31,7 @@ SCHEMAS = [
             "Start one that never ends (a server) as `command > file 2>&1 &`. "
             "Calls in one reply run at the same time: chain dependent commands with &&.",
             ["cmd"], cmd=S),
-    _schema("read", "Read a text file (300 lines from `offset` unless `limit` is given) or view an image.",
+    _schema("read", f"Read a text file ({READ_LINES} lines from `offset` unless `limit` is given) or view an image.",
             ["path"], path=S, offset={**I, "description": "first line, 1-based"}, limit=I),
     _schema("edit", "Replace `old`, which must occur exactly once, with `new`. "
             "Without `old`, write `new` as the whole file.",
@@ -144,7 +145,7 @@ def bash(ctx, cmd, timeout=None):
     return out.rstrip() + note + moved or "(no output)", bool(note)
 
 
-def read(ctx, path, offset=1, limit=300):
+def read(ctx, path, offset=1, limit=READ_LINES):
     p = _path(path, ctx)
     if p.name.endswith(".env") and HOME in p.parents:
         return secrets.masked(p), False
@@ -195,7 +196,12 @@ def edit(ctx, path, new, old=None):
         os.replace(tmp, p)  # a reader never sees half a file
     finally:
         os.close(folder)
-    if p.suffix == ".md" and HOME in p.parents and len(new) > MOST:  # a file is thick, and it has an end
+    if p.suffix == ".md" and HOME / "skills" in p.parents:
+        lines = new.splitlines()
+        size = len(new) if len(lines) < 2 else sum(len(line) + 1 for line in lines)
+        if size > ctx.cfg["output_cap"] or len(lines) > READ_LINES:
+            return f"ok. {p.name} exceeds one read. Move a topic to a nearby file and link it from SKILL.md.", False
+    if p.suffix == ".md" and HOME in p.parents and len(new) > MOST:
         return f"ok. {p.name} is now {len(new):,} characters, over the {MOST:,} of one file: move a part into a file of its own.", False
     return "ok", False
 
@@ -243,7 +249,7 @@ def _run(name, args, ctx):
         if name == "bash":
             return bash(ctx, str(args["cmd"]), int(args.get("timeout") or 0))
         if name == "read":
-            return read(ctx, str(args["path"]), int(args.get("offset") or 1), int(args.get("limit") or 300))
+            return read(ctx, str(args["path"]), int(args.get("offset") or 1), int(args.get("limit") or READ_LINES))
         if name == "edit":
             old = args.get("old")
             return edit(ctx, str(args["path"]), str(args["new"]), None if old is None else str(old))

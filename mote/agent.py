@@ -31,7 +31,8 @@ SUMMARY = ("The earlier conversation was compacted. Its full text is in {path}: 
 
 
 LEARN = ("Before moving on, look back over the work above. If you worked out a procedure you would want next time, hit "
-         "a dead end worth avoiding, or were corrected, put it in the skill of its subject, and put any durable fact "
+         "a dead end worth avoiding, or were corrected, update the matching part of the skill and link new parts "
+         "from SKILL.md. Put any durable fact "
          "about me in my file in users/ when the harness named me, or else in BODY.md. Correct text where it stands instead of adding to the end. The bar is "
          "high: keep only what would change how you act in a different session, and most turns leave nothing. Reply "
          "with one line saying what you changed, or `nothing to keep`.")

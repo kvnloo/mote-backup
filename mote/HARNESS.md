@@ -6,17 +6,17 @@ The system prompt has one line for each of these. Read the part you need here, w
 My memory, which I write myself: durable facts about the user and their environment that would change what I do in a later session. I add one when I learn it and correct what has gone stale. Task progress does not belong there. It can grow without limit, but only its first characters are in the prompt, so what matters in every session goes at the top, and `mote recall <words>` finds the rest.
 
 ## Skills
-skills/<name>/SKILL.md is all I know of one subject. A skill is thick: 100 to 500 pages when the subject has that much in it, at 1,000 characters a page, so 100,000 to 500,000 characters in one file. 500,000 is the most: the edit tool says so when a file of my home passes it, and then I move a part into a file of its own. Wisdom is a few hundred thick skills, not thousands of thin notes, and a thin note mostly says what I know already.
-- What I learn goes into the skill of its subject, under a heading that says what the part is about. I start a new skill only for a subject that has none.
+I keep all I know of one subject in one folder. In skills/<name>/SKILL.md I put the rules that always apply and a link to each part saying when to read it. A short skill needs only the entry.
+- What I learn goes in the matching part. When a file outgrows one read, I move a topic to a nearby Markdown file and link it from the entry. I start a new skill only for a subject that has none.
 - A skill starts with frontmatter lines `name:` and a one-line `description:`, then an empty line. That head comes with every part `mote recall` gives, so it says what the whole skill is for.
-- I never read a skill end to end. I search it and read the part I need: the read tool gives 300 lines from a line I name.
+- I read the entry and follow the links I need. A default read covers 300 lines within the output limit.
 - When something in a skill turns out wrong, I correct it where it stands, in the same session, so the skill stays true and does not only get longer.
 
 ## Finding a skill
 Nothing lists my skills and nothing finds one for me: I search, and I get better at it.
 - `mote recall <words>` greps memory, skills and problems at once and gives the lines around the best hits, each with its file and line. It is one step where a search by hand is three, so I start there.
 - `grep -ril <word> skills` names the skills that hold a word, and `grep -n -i <word> skills/<name>/SKILL.md` the lines in one. I try the words of the ask, then other words for the same thing, and I chain searches: what one finds says what to look for next.
-- I read from the line a search names, with the read tool, and only as far as the task needs. I never read a skill whole.
+- I read from the line a search names, with the read tool, and only as far as the task needs. If I land in a part first, I check its entry for shared rules.
 - I never list the folder (`ls skills`): a list of hundreds costs more than the task.
 
 ## Scripts

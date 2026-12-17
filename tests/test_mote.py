@@ -325,6 +325,28 @@ class Recall(unittest.TestCase):
             self.assertIn(f" {Path('rel-s').resolve()}/*.jsonl: past", home.system_prompt(CFG, "/tmp", []))
             self.assertEqual(shown(), f"S={Path('rel-s').resolve()}")
 
+    def test_skill_part_size_advice_follows_the_read_limits_and_keeps_the_edit(self):
+        c = ctx(output_cap=600)
+
+        def write(path, body):
+            result, error = tools.run("edit", {"path": str(path), "new": body}, c)
+            self.assertFalse(error)
+            self.assertEqual(path.read_text(), body)
+            return result
+
+        with tempfile.TemporaryDirectory(dir=home.HOME / "skills") as folder:
+            part = Path(folder) / "topic.md"
+            self.assertEqual(write(part, "é\n" * 300), "ok")
+            self.assertEqual(write(part, "é" * 600), "ok")
+            self.assertIn("exceeds one read", write(part, "é" * 601))
+            self.assertIn("exceeds one read", write(part, "a\n" + "x" * 598))
+            self.assertIn("exceeds one read", write(part, "\n" * 301))
+            self.assertEqual(write(Path(folder) / "helper.py", "\n" * 301), "ok")
+        with tempfile.TemporaryDirectory(dir=home.HOME) as folder:
+            note = Path(folder) / "note.md"
+            self.assertEqual(write(note, "a" * 601), "ok")
+            self.assertIn("over the 500,000", write(note, "a" * 500001))
+
     def test_skills_are_found_by_search_and_never_listed(self):
         """The prompt has the count of the skills and how to search them. It lists none, and nothing finds one for the
         agent: no line under the message names a skill."""
@@ -338,9 +360,8 @@ class Recall(unittest.TestCase):
         self.assertIn(f"You have {len(list((home.HOME / 'skills').rglob('SKILL.md')))} skills in skills/", prompt)
         self.assertIn("you do not list them: you search", prompt)
         self.assertIn("`mote recall <words>` greps memory, skills and problems at once", prompt)
-        self.assertIn("all you know of one subject", prompt)
-        self.assertIn("never many thin ones", prompt)
-        self.assertIn("100,000 to 500,000 characters", prompt)
+        self.assertIn("rules that always apply", prompt)
+        self.assertIn("one read", prompt)
         self.assertIn("I never list the folder", harness)
         self.assertIn("all I know of one subject", harness)
         self.assertIn("I start a new skill only for a subject that has none", harness)
@@ -348,12 +369,13 @@ class Recall(unittest.TestCase):
         self.assertIn("Your owner is Ada Lovelace (Analytical Engines).", prompt)
         with self.assertRaisesRegex(LookupError, "no owner"):  # an agent with no owner does not run
             home.system_prompt({**home.config(), "owner": " "}, "/tmp", [])
-        self.assertIn("100,000 to 500,000 characters", harness)
+        self.assertIn("a link to each part saying when to read it", harness)
         c = tools.Ctx(cwd=str(home.HOME), cfg=CFG)
         thick = tools.run("edit", {"path": "skills/bree/SKILL.md", "new": "---\nname: bree\n---\n# Gates\nSpeak friend and enter.\n" + "a page of lore\n" * 30000}, c)
-        self.assertEqual(thick, ("ok", False))  # 450,000 characters: a thick skill is what is wanted
+        self.assertIn("link it from SKILL.md", thick[0])
+        self.assertFalse(thick[1])
         over = tools.run("edit", {"path": "skills/bree/SKILL.md", "old": "# Gates", "new": "# Gates\n" + "x" * 60000}, c)
-        self.assertIn("over the 500,000 of one file: move a part into a file of its own", over[0])
+        self.assertIn("exceeds one read", over[0])
         self.assertFalse(over[1])  # the edit is done; the note is advice
         self.assertEqual(tools.run("edit", {"path": "/tmp/big-not-in-the-home.md", "new": "x" * 600000}, c), ("ok", False))
         self.assertFalse(hasattr(home, "match") or hasattr(home, "with_skills"))  # nothing finds a skill for the agent

@@ -198,7 +198,7 @@ durable facts about you in `BODY.md`, or answers `nothing to keep`.
 
 **Knowledge has no size limit; recall does.** Cost follows what is recalled, not what is known.
 
-- A skill can be 500,000 characters. Any single read returns at most 8,000 and says how much more there is.
+- A default read covers up to 300 lines with a budget of 8,000 characters (`output_cap`).
 - `mote recall <words>` greps the Markdown of the home (memory, skills, and any folder the home keeps beside them) and
   returns the few lines around the best matches, never a file whole.
 - With a part of a file comes the head of that file, the text before its first empty line, so the part says what it
@@ -206,13 +206,13 @@ durable facts about you in `BODY.md`, or answers `nothing to keep`.
 - It is plain word matching: no embeddings, no index to rebuild when a skill changes.
 - Memory works the same way: the top of `BODY.md` is always in mind, the rest is searched.
 
-**A skill is thick.** 100 to 500 pages, at 1,000 characters a page, in one Markdown file.
+**One subject, one skill.** Keep shared rules in `SKILL.md`. A short skill needs only that file. As it grows,
+move each distinct topic into a nearby Markdown file. Give each link a reason to follow it, for example
+`[When a check times out](timeouts.md)`. A search can find either file. The agent checks the entry for
+shared rules even when a search lands in a part.
 
-- A few hundred skills on a few hundred subjects are what an agent knows; thousands of thin notes mostly say what the
-  model knew already. So the prompt tells the agent to add what it learns to the skill of its subject, and to start a
-  new one only for a new subject.
-- 500,000 characters is the most. Nothing stops a larger file, but the edit tool tells the agent when a file of its
-  home passes it, and to move a part into a file of its own.
+When a Markdown file under `skills/` exceeds one default read, the edit tool saves the change and suggests
+splitting it. The usual warning at 500,000 characters still applies to other Markdown files in the home.
 
 Nothing lists the skills and nothing finds one for the agent: a list of 734 names is 9,243 tokens in every request.
 The prompt has their count and how to search: `mote recall <words>` gives the lines around the best hits in one step,
