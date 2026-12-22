@@ -24,7 +24,9 @@ def load(path):
         line = line.strip()
         if line:
             try:
-                days.append(json.loads(line))
+                record = json.loads(line)
+                if isinstance(record, dict):
+                    days.append(record)
             except ValueError:
                 pass
     return days
