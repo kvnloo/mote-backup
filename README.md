@@ -267,6 +267,12 @@ Two calls at the same time never start one event twice, and an event that is sti
 not hold back the next call. Times missed while nothing called the command are one run, not many.
 An event counts from its last start, or from the last change of its file if that is later.
 
+A Python caller can use `mote.calendar.run_due(admit=has_capacity)` to check for room between
+events. Before each attempt to take an event, the worker calls `has_capacity()` outside the
+calendar locks. A false result ends this pass and leaves pending events due. A running event
+finishes its delivery first. Other workers make their own decisions. The default is to keep
+taking events until none are due.
+
 `mote calendar` shows the past (the last events that ran, with what they said) and the next
 time of each event. The past is in `sessions/calendar.jsonl`, one line for each run. A line is
 appended when the run ends, so a slow run can follow one that started later. Use `at` for

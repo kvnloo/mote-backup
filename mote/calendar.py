@@ -122,9 +122,9 @@ def claim(now):
     return None
 
 
-def due(now):
+def due(now, admit=None):
     """Hold an optional per-event lock through the run and its delivery."""
-    while event := claim(now or datetime.now()):
+    while (admit is None or admit()) and (event := claim(now or datetime.now())):
         name, keys, prompt, running = event
         with running:
             yield name, keys, prompt
@@ -170,10 +170,11 @@ def post(url, name, text):
     urllib.request.build_opener(NoRedirect).open(request, timeout=120).close()
 
 
-def run_due(now=None, provider=None, send=post, out=print):
-    """Run each event that is due, one after another. Returns 1 if an event or a delivery failed, else 0."""
+def run_due(now=None, provider=None, send=post, out=print, *, admit=None):
+    """Run due events in order. Return 1 if a run or delivery failed, else 0.
+    Before each claim attempt, an optional admit() can end this pass by returning false."""
     code = 0
-    for name, keys, prompt in due(now):
+    for name, keys, prompt in due(now, admit):
         started = time.time()
         try:
             ok, said, session = perform(name, keys, prompt, provider)
