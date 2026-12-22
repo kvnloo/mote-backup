@@ -25,6 +25,9 @@ resumed = "--session" in sys.argv
 print(json.dumps({{"type": "session", "id": "20261202-120000-abcd"}}), flush=True)
 for line in sys.stdin:
     event = json.loads(line)
+    if event.get("type") == "message":
+        print(json.dumps({{"type": "left", "id": event["id"]}}), flush=True)
+        continue
     if event.get("type") != "prompt":
         continue
     said = ("again: " if resumed else "") + "you said " + event["text"]
@@ -107,6 +110,19 @@ class TelegramPluginTest(unittest.TestCase):
         self.assertEqual(self.bridge.state["offset"], 3)
         self.assertEqual(json.loads((self.home / "plugins" / "telegram.json").read_text())["sessions"],
                          {"7": "20261202-120000-abcd"})
+
+    def test_follow_up_while_sending_the_final_answer_starts_its_own_turn(self):
+        # The stub emits idle before reading the follow-up, so left comes after idle.
+        send = self.bridge.telegram.say
+        def follow_up(chat, text):
+            if text == "you said first":
+                self.bridge.handle(update(2, 7, "second"))
+            send(chat, text)
+        self.bridge.telegram.say = follow_up
+        self.assertEqual(self.poll(update(1, 7, "first"), replies=2),
+                         [(7, "you said first"), (7, "you said second")])
+        self.assertEqual(self.bridge.chats[7].waiting, {})
+        self.assertEqual(self.poll(update(3, 7, "third")), [(7, "you said third")])
 
     def test_new_drops_the_session(self):
         self.poll(update(1, 7, "hello"))
