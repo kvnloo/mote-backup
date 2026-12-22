@@ -91,6 +91,7 @@ class Chat:
         self.bridge, self.id = bridge, chat
         self.proc = None
         self.busy = False
+        self.handoff = threading.Lock()
         self.waiting = {}  # the messages that went to a running turn and have no `taken` yet
         self.inbox = queue.Queue()
         threading.Thread(target=self.work, daemon=True).start()
@@ -101,12 +102,13 @@ class Chat:
 
     def take(self, text, images, message_id):
         """From the poll thread: a text for a turn that runs goes to that turn, the rest waits for its own."""
-        if self.busy and not images:
-            try:
-                self.waiting[str(message_id)] = text
-                return self.write({"type": "message", "id": str(message_id), "text": text})
-            except (OSError, AttributeError, ValueError):
-                self.waiting.pop(str(message_id), None)
+        with self.handoff:
+            if self.busy and not images:
+                try:
+                    self.waiting[str(message_id)] = text
+                    return self.write({"type": "message", "id": str(message_id), "text": text})
+                except (OSError, AttributeError, ValueError):
+                    self.waiting.pop(str(message_id), None)
         self.inbox.put((text, images))
 
     def stop(self):
@@ -151,6 +153,7 @@ class Chat:
             self.proc = subprocess.Popen([self.bridge.mote, "--json", *(["--session", session] if known else [])],
                                          cwd=HOME, env=dict(os.environ, MOTE_HOME=str(HOME)), stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE, text=True, bufsize=1)
+        idle = False
         self.busy = True
         threading.Thread(target=self.typing, daemon=True).start()
         try:
@@ -174,10 +177,19 @@ class Chat:
                         sent.add(key)
                         self.bridge.telegram.say(self.id, said)
                 if kind == "state" and patch.get("state") == "idle":
+                    idle = True
                     return
             raise RuntimeError("mote ended before the turn did")
         finally:
-            self.busy = False
+            with self.handoff:
+                self.busy = False
+                # All taken events precede idle. A message sent while delivering the
+                # answer can get its left after idle, when nobody reads stdout anymore.
+                # On a broken stream we cannot tell which messages were taken.
+                if idle:
+                    for pending in self.waiting.values():
+                        self.inbox.put((pending, []))
+                self.waiting.clear()
 
 
 class Bridge:
