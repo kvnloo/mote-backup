@@ -22,10 +22,12 @@ to that turn. A photo goes to the model; any other file is saved under `plugins/
 agent. In a group the agent gets only the messages that name it or answer it.
 """
 import base64
+import html
 import json
 import os
 import pathlib
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -36,6 +38,8 @@ import urllib.request
 HOME = pathlib.Path(os.environ.get("MOTE_HOME", "~/.mote")).expanduser().resolve()
 STATE = HOME / "plugins" / "telegram.json"
 LIMIT = 4000  # Telegram takes 4,096 characters in one message
+IMAGE = re.compile(r"^!\[(?P<caption>[^\]]*)\]\((?P<path>/[^)]+)\)$")
+MULTIPART = "moteseparation"  # the boundary of a file upload; any string no field of ours contains
 
 
 def secrets():
@@ -56,9 +60,21 @@ class Telegram:
         self.base = (api or "https://api.telegram.org").rstrip("/")
         self.token = token
 
-    def call(self, method, wait=30, **fields):
-        request = urllib.request.Request(f"{self.base}/bot{self.token}/{method}", data=json.dumps(fields).encode(),
-                                         headers={"Content-Type": "application/json"})
+    def call(self, method, wait=30, files=None, **fields):
+        if files:  # a picture or a document: a form, not JSON
+            body = b""
+            for name, value in fields.items():
+                body += (f'--{MULTIPART}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+                         f"{value}\r\n").encode()
+            for name, path in files.items():
+                body += (f'--{MULTIPART}\r\nContent-Disposition: form-data; name="{name}"; '
+                         f'filename="{pathlib.Path(path).name}"\r\nContent-Type: application/octet-stream\r\n\r\n'
+                         ).encode() + pathlib.Path(path).read_bytes() + b"\r\n"
+            body += f"--{MULTIPART}--\r\n".encode()
+            headers = {"Content-Type": f"multipart/form-data; boundary={MULTIPART}"}
+        else:
+            body, headers = json.dumps(fields).encode(), {"Content-Type": "application/json"}
+        request = urllib.request.Request(f"{self.base}/bot{self.token}/{method}", data=body, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=wait) as response:
                 return json.load(response)["result"]
@@ -76,12 +92,71 @@ class Telegram:
             raise RuntimeError(f"Telegram did not give the file ({type(error).__name__})") from None
 
     def say(self, chat, text):
-        """Send a text in pieces that Telegram takes, cut at a line end where there is one."""
-        text = text.strip()
+        """Send a text. A line `![caption](/path/file.png)` (or `MEDIA:/path`) goes as a picture or file; the rest as
+        text in pieces that Telegram takes, with **bold**, `code` and [links](url) as Telegram HTML."""
+        sent, buffer = None, []
+        def flush():
+            nonlocal sent, buffer
+            chunk, buffer = "\n".join(buffer).strip(), []
+            if chunk:
+                sent = self.say_text(chat, chunk) or sent
+        for line in text.strip().splitlines():
+            m = IMAGE.match(line.strip())
+            if m and pathlib.Path(m.group("path")).is_file():
+                flush()
+                sent = self.send_file(chat, m.group("path"), m.group("caption") or None) or sent
+            else:
+                buffer.append(line)
+        flush()
+        return sent
+
+    def say_text(self, chat, text):
+        sent = None
         while text:
             cut = len(text) if len(text) <= LIMIT else (text.rfind("\n", 0, LIMIT) + 1 or LIMIT)
-            self.call("sendMessage", chat_id=chat, text=text[:cut].strip() or "…")
-            text = text[cut:].strip()
+            piece, text = text[:cut].strip() or "…", text[cut:].strip()
+            try:
+                sent = self.call("sendMessage", chat_id=chat, text=html_of(piece), parse_mode="HTML")
+            except RuntimeError as error:
+                if "HTTP 400" not in str(error):
+                    raise
+                sent = self.call("sendMessage", chat_id=chat, text=piece)  # plain, when the HTML was refused
+        return sent
+
+    def send_file(self, chat, path, caption=None):
+        """Send one picture or document from a path, with an optional caption. Pictures go as pictures."""
+        suffix = pathlib.Path(path).suffix.lower()
+        method, field = ("sendPhoto", "photo") if suffix in (".png", ".jpg", ".jpeg", ".webp") else (
+            "sendDocument", "document")
+        fields = {"chat_id": chat}
+        if caption:
+            fields["caption"] = caption[:1024]  # Telegram's own limit on a caption; the rest is a text message
+        return self.call(method, files={field: path}, **fields)
+
+
+def html_of(text):
+    """Markdown as Telegram takes it. Code and tables stay as typed in <code>/<pre>; bold, italic, strike, links,
+    headings, bullets and quotes are converted; everything else is escaped."""
+    kept = []
+    def keep(markup):
+        kept.append(markup)
+        return f"\x00{len(kept) - 1}\x00"
+    text = html.escape(text, quote=False)
+    text = re.sub(r"```[^\n`]*\n?(.*?)```", lambda m: keep("<pre>" + m.group(1).rstrip() + "</pre>"), text, flags=re.S)
+    text = re.sub(r"(?:^\|.*\|[ \t]*(?:\n|$))+", lambda m: keep("<pre>" + re.sub(r"(?m)^\|[-:| \t]+\|[ \t]*\n?", "", m.group(0)).replace("**", "").replace("`", "").rstrip() + "</pre>") + "\n", text, flags=re.M)
+    text = re.sub(r"`([^`\n]+)`", lambda m: keep("<code>" + m.group(1) + "</code>"), text)
+    text = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", lambda m: keep('<a href="' + m.group(2).replace('"', "%22") + '">' + m.group(1) + "</a>"), text)
+    text = re.sub(r"https?://[^\s<>]+", lambda m: keep(m.group(0)), text)
+    text = re.sub(r"^#{1,6} +(.+)$", lambda m: "<b>" + m.group(1).replace("**", "") + "</b>", text, flags=re.M)
+    text = re.sub(r"\*\*([^\n]+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"(?<![\w*])\*([^\s*][^*\n]*?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", text)
+    text = re.sub(r"(?<!\w)_([^\s_][^_\n]*?)(?<!\s)_(?!\w)", r"<i>\1</i>", text)
+    text = re.sub(r"~~([^\n]+?)~~", r"<s>\1</s>", text)
+    text = re.sub(r"^([ \t]*)[-*] +", r"\1• ", text, flags=re.M)
+    text = re.sub(r"(?:^&gt; ?.*(?:\n|$))+", lambda m: "<blockquote>" + re.sub(r"(?m)^&gt; ?", "", m.group(0)).rstrip() + "</blockquote>\n", text, flags=re.M)
+    while "\x00" in text:
+        text = re.sub("\x00(\\d+)\x00", lambda m: kept[int(m.group(1))], text)
+    return text
 
 
 class Chat:
