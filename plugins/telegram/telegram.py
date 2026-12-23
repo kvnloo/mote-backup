@@ -10,7 +10,9 @@ Bot API of Telegram, with the standard library only. To load it:
 It needs two secrets, in `~/.mote/plugins/telegram.env` (or the environment):
 
     TELEGRAM_BOT_TOKEN=...            from @BotFather
-    TELEGRAM_ALLOWED_USERS=123,456    the Telegram user IDs that may talk to the agent; nobody else gets an answer
+    TELEGRAM_ALLOWED_USERS=123,456    the Telegram user IDs that may talk to the agent; nobody else gets an answer.
+                                      `123:ada` also names the person: their messages go with `"user": "ada"`, so
+                                      the agent reads users/ada.md of the home
 
 The agent has a shell with no permission prompts, so the list of users is not optional: without it nothing starts.
 
@@ -26,6 +28,7 @@ import html
 import json
 import os
 import pathlib
+import html
 import queue
 import re
 import subprocess
@@ -53,6 +56,11 @@ def secrets():
     except OSError:
         pass
     return {**found, **{k: v for k, v in os.environ.items() if k.startswith("TELEGRAM_")}}
+
+
+def thread_field(thread):
+    """Telegram's field for a forum topic, or nothing for a chat that has none."""
+    return {"message_thread_id": int(thread)} if thread else {}
 
 
 class Telegram:
@@ -91,7 +99,7 @@ class Telegram:
         except OSError as error:
             raise RuntimeError(f"Telegram did not give the file ({type(error).__name__})") from None
 
-    def say(self, chat, text):
+    def say(self, chat, text, thread=None):
         """Send a text. A line `![caption](/path/file.png)` (or `MEDIA:/path`) goes as a picture or file; the rest as
         text in pieces that Telegram takes, with **bold**, `code` and [links](url) as Telegram HTML."""
         sent, buffer = None, []
@@ -99,36 +107,36 @@ class Telegram:
             nonlocal sent, buffer
             chunk, buffer = "\n".join(buffer).strip(), []
             if chunk:
-                sent = self.say_text(chat, chunk) or sent
+                sent = self.say_text(chat, chunk, thread) or sent
         for line in text.strip().splitlines():
             m = IMAGE.match(line.strip())
             if m and pathlib.Path(m.group("path")).is_file():
                 flush()
-                sent = self.send_file(chat, m.group("path"), m.group("caption") or None) or sent
+                sent = self.send_file(chat, m.group("path"), m.group("caption") or None, thread) or sent
             else:
                 buffer.append(line)
         flush()
         return sent
 
-    def say_text(self, chat, text):
+    def say_text(self, chat, text, thread=None):
         sent = None
         while text:
             cut = len(text) if len(text) <= LIMIT else (text.rfind("\n", 0, LIMIT) + 1 or LIMIT)
             piece, text = text[:cut].strip() or "…", text[cut:].strip()
             try:
-                sent = self.call("sendMessage", chat_id=chat, text=html_of(piece), parse_mode="HTML")
+                sent = self.call("sendMessage", chat_id=chat, text=html_of(piece), parse_mode="HTML", **thread_field(thread))
             except RuntimeError as error:
                 if "HTTP 400" not in str(error):
                     raise
-                sent = self.call("sendMessage", chat_id=chat, text=piece)  # plain, when the HTML was refused
+                sent = self.call("sendMessage", chat_id=chat, text=piece, **thread_field(thread))  # plain, when the HTML was refused
         return sent
 
-    def send_file(self, chat, path, caption=None):
+    def send_file(self, chat, path, caption=None, thread=None):
         """Send one picture or document from a path, with an optional caption. Pictures go as pictures."""
         suffix = pathlib.Path(path).suffix.lower()
         method, field = ("sendPhoto", "photo") if suffix in (".png", ".jpg", ".jpeg", ".webp") else (
             "sendDocument", "document")
-        fields = {"chat_id": chat}
+        fields = {"chat_id": chat, **thread_field(thread)}
         if caption:
             fields["caption"] = caption[:1024]  # Telegram's own limit on a caption; the rest is a text message
         return self.call(method, files={field: path}, **fields)
@@ -166,6 +174,7 @@ class Chat:
         self.bridge, self.id = bridge, chat
         self.proc = None
         self.busy = False
+        self.user = ""  # who wrote last, by the name the allow list gives them
         self.handoff = threading.Lock()
         self.waiting = {}  # the messages that went to a running turn and have no `taken` yet
         self.inbox = queue.Queue()
@@ -232,7 +241,8 @@ class Chat:
         self.busy = True
         threading.Thread(target=self.typing, daemon=True).start()
         try:
-            self.write({"type": "prompt", "text": text, **({"images": images} if images else {})})
+            self.write({"type": "prompt", "text": text, **({"images": images} if images else {}),
+                        **({"user": self.user} if self.user else {})})
             sent = set()
             for line in self.proc.stdout:
                 event = json.loads(line)
@@ -270,7 +280,11 @@ class Chat:
 class Bridge:
     def __init__(self, settings, mote=None):
         self.telegram = Telegram(settings.get("TELEGRAM_BOT_TOKEN", ""), settings.get("TELEGRAM_API"))
-        self.allowed = {user.strip() for user in settings.get("TELEGRAM_ALLOWED_USERS", "").split(",") if user.strip()}
+        self.allowed = {}  # Telegram user ID -> the name of the person in users/ of the home, or ""
+        for user in settings.get("TELEGRAM_ALLOWED_USERS", "").split(","):
+            number, _, name = user.strip().partition(":")
+            if number.strip():
+                self.allowed[number.strip()] = name.strip()
         self.mote = mote or os.environ.get("MOTE_BIN", "mote")
         self.chats = {}
         self.name = ""
@@ -339,6 +353,7 @@ class Bridge:
             text = f"{sender.get('first_name') or sender.get('username') or sender.get('id')}: {text}"
         if chat["id"] not in self.chats:
             self.chats[chat["id"]] = Chat(self, chat["id"])
+        self.chats[chat["id"]].user = self.allowed[str(sender.get("id"))]
         self.chats[chat["id"]].take(text, images, message.get("message_id"))
 
     def poll(self, wait=50):
@@ -372,8 +387,19 @@ def main(argv):
         sys.exit("telegram: set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USERS in plugins/telegram.env of the home.")
     bridge = Bridge(settings)
     if argv[:1] == ["send"] and len(argv) >= 3:
-        text = sys.stdin.read() if argv[2:] == ["-"] else " ".join(argv[2:])
-        return bridge.telegram.say(argv[1], text)
+        rest, file_path = argv[2:], None
+        if "--file" in rest:  # the message goes as a caption of the file
+            at = rest.index("--file")
+            file_path = rest[at + 1]
+            rest = rest[:at] + rest[at + 2:]
+        text = sys.stdin.read() if rest == ["-"] else " ".join(rest)
+        chat, _, thread = argv[1].partition(":")
+        if file_path:
+            sent = bridge.telegram.send_file(chat, file_path, caption=text or None, thread=thread or None)
+            print(json.dumps({"ok": True, "message_id": sent.get("message_id")}))
+            return
+        bridge.telegram.say(chat, text, thread=thread or None)
+        return
     if argv:
         sys.exit((__doc__ or "").strip())
     try:
