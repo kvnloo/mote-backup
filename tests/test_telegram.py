@@ -67,6 +67,19 @@ def update(number, user, text, chat=None, kind="private"):
                                              "chat": {"id": chat or user, "type": kind}, "text": text}}
 
 
+class HtmlOfTest(unittest.TestCase):
+    def test_markdown_becomes_telegram_html(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tg", PLUGIN)
+        tg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tg)
+        out = tg.html_of("**b** *i* `a_b` [l](https://x.y) 2 * 3 < 4\n- item\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+        self.assertEqual(out.split("\n")[0], '<b>b</b> <i>i</i> <code>a_b</code> <a href="https://x.y">l</a> 2 * 3 &lt; 4')
+        self.assertIn("\u2022 item", out)
+        self.assertIn("<pre>| a | b |\n| 1 | 2 |</pre>", out)
+        self.assertTrue(tg.IMAGE.match("![a graph](/tmp/g.png)"))
+
+
 class TelegramPluginTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
