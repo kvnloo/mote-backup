@@ -410,7 +410,7 @@ The conversation:
 | `body_in_prompt` | How much of `BODY.md` is in every request (4,000 characters; 0 is none) |
 | `learn_after` | The tool calls in a turn after which the agent looks back (8; 0 is never) |
 | `output_cap` | The most characters the model sees of one tool result (8,000). The session file keeps all of it, and `mote result` prints it |
-| `plugins` | The files in `plugins/` of the home that `mote <name>` runs (none). [`plugins/`](plugins/README.md) has a Telegram bridge |
+| `plugins` | The files in `plugins/` of the home that `mote <name>` runs (none). [`plugins/`](plugins/README.md) has a Telegram bridge and a receiver for webhooks |
 
 The tools:
 
@@ -800,9 +800,9 @@ good, an agent that improves itself by rewriting its own skills, and drops most 
 | What a client can tell the agent | A message | A message, or its own part of the state, which starts no turn |
 | What was used | A session store in SQLite, asked with SQL | `mote usage`: one JSON object, counted from the transcripts |
 
-What mote does not have: a messaging gateway (Telegram, Slack and so on), a scheduler that is
+What mote does not have: a messaging gateway (Telegram, Slack and so on), a receiver for webhooks, a scheduler that is
 always up, subagents, a browser that clicks, a voice of its own or image generation.
-For anything of that kind it expects a connector or a shell command.
+For anything of that kind it expects a connector, a shell command or a [plugin](plugins/README.md).
 
 The token figures are measurements from one real Hermes install running Claude Opus 5.5,
 not general claims. The rows about what a client sees are from the notes of an agent that runs on
@@ -888,7 +888,7 @@ uv venv && uv pip install -e .                  # installs mote and nothing else
 MOTE_HOME=/tmp/scratch mote "hello"             # a throwaway home
 ```
 
-188 tests, about 55 seconds. One of them fails when mote grows past 2,700 lines, and so does `python3 scripts/loc.py`
+249 tests, about 50 seconds. One of them fails when mote grows past 2,700 lines, and so does `python3 scripts/loc.py`
 in CI.
 
 Where the model is called. The loop speaks plain messages, and two files talk to a model API, over HTTPS with `urllib`:
@@ -915,4 +915,5 @@ The tests:
 | `tests/test_calendar.py` | The calendar, `mote serve` and a home with no git |
 | `tests/test_adapter.py` | The example in `examples/adapter/` |
 | `tests/test_telegram.py` | The Telegram plugin in `plugins/telegram/`, and that `mote <plugin>` runs a file the config names |
+| `tests/test_webhook.py` | The webhook plugin in `plugins/webhook/`: which events start a run, and which do not |
 | `tests/test_budget.py` | The count of lines |

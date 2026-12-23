@@ -16,7 +16,11 @@ from http.server import HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
 os.environ["MOTE_HOME"] = tempfile.mkdtemp(prefix="mote-test-")
-os.environ["MOTE_OWNER"] = "Example (Tests)"
+# One owner in every test file: `unittest discover` loads them all into one process, where the first home made is
+# the home of all, and the tests of the prompt read the owner from it.
+os.environ["MOTE_OWNER"] = "Ada Lovelace (Analytical Engines)"
+# The tests start `python -m mote.cli`, which has to find this checkout also when mote is not installed.
+os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parent.parent), os.environ.get("PYTHONPATH")]))
 
 from mote import calendar, home, serve  # noqa: E402
 from mote.calendar import following  # noqa: E402

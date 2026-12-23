@@ -17,3 +17,4 @@ break it.
 | Plugin | What it does |
 |---|---|
 | [`telegram`](telegram/README.md) | Each Telegram chat is one session of the agent |
+| [`webhook`](webhook/README.md) | An event that a service posts starts one run of the agent |
