@@ -28,7 +28,6 @@ import html
 import json
 import os
 import pathlib
-import html
 import queue
 import re
 import subprocess
