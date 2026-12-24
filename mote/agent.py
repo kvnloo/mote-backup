@@ -6,6 +6,7 @@ import signal
 import sys
 import threading
 import time
+import uuid
 from collections import Counter
 from datetime import date
 
@@ -381,7 +382,8 @@ class Agent:
                 calls = [b for b in reply.content if b["type"] == "tool_use"]
                 said = "\n".join(b["text"] for b in reply.content if b["type"] == "text").strip()
                 if said and not aside:
-                    self._state(messages={f"msg-{len(self.messages)}": {"text": said, "at": round(time.time(), 2)}})
+                    # not len(self.messages): a compaction brings that number back in the same turn
+                    self._state(messages={f"msg-{uuid.uuid4().hex[:12]}": {"text": said, "at": round(time.time(), 2)}})
                 if reply.stop == "pause":
                     continue
                 if reply.stop == "refusal":

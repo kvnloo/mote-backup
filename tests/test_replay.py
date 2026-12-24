@@ -553,6 +553,16 @@ class Replay(unittest.TestCase):
         self.assertEqual(a.total["read"], 990)  # the summary request is counted
         self.assertEqual(len(a.path.with_suffix(".usage").read_text().splitlines()), 4)
 
+    def test_message_ids_do_not_repeat_after_a_compaction(self):
+        def step(n, used):
+            return reply(text(f"step {n}"), call("bash", {"cmd": "true"}), usage=(used, 5, 0, 0))
+        a = self.agent([step(1, 999), step(2, 1000), reply(text("SUMMARY")), step(3, 10), reply(text("done"))],
+                       cfg={**self.OWN, "keep_recent": 1})
+        said = {}
+        a.sink = lambda event: said.update((event.get("patch") or {}).get("messages") or {})
+        self.turn(a, "go " + self.BIG)
+        self.assertEqual([m["text"] for m in said.values()], ["step 1", "step 2", "step 3", "done"])
+
     def test_second_compaction_updates_the_summary(self):
         a = self.three_turns()
         self.fake.script = [reply(text("SUMMARY-2")), reply(text("four"))]
